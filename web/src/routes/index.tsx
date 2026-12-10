@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../api/client'
+import { BalancesPanel } from '../components/BalancesPanel'
+import { BillsPanel } from '../components/BillsPanel'
 import { CreateBillForm } from '../components/CreateBillForm'
 import { HomeSelector } from '../components/HomeSelector'
 import { MembersPanel } from '../components/MembersPanel'
@@ -21,6 +23,8 @@ function HomePage() {
   const [homeLoading, setHomeLoading] = useState(false)
   const [isSlow, setIsSlow] = useState(false)
   const [pageError, setPageError] = useState<string | null>(null)
+  const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [payingShareIds, setPayingShareIds] = useState<Set<string>>(() => new Set())
 
   const loadHomeData = useCallback(async (homeId: string) => {
     setHomeLoading(true)
@@ -71,6 +75,7 @@ function HomePage() {
   }, [loadHomes])
 
   useEffect(() => {
+    setPaymentError(null)
     if (selectedHomeId) {
       void loadHomeData(selectedHomeId)
     } else {
@@ -98,6 +103,44 @@ function HomePage() {
     await loadHomeData(selectedHomeId)
   }
 
+  async function handlePayShare(billId: string, shareId: string) {
+    if (!selectedHomeId || payingShareIds.has(shareId)) return
+
+    setPaymentError(null)
+    setPayingShareIds((prev) => new Set(prev).add(shareId))
+    const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
+
+    try {
+      const idempotencyKey = crypto.randomUUID()
+      const updatedShare = await api.payShare(billId, shareId, idempotencyKey)
+
+      setBills((prev) =>
+        prev.map((bill) =>
+          bill.id !== billId
+            ? bill
+            : {
+                ...bill,
+                shares: bill.shares.map((share) => (share.id === shareId ? updatedShare : share)),
+              },
+        ),
+      )
+
+      const updatedBalances = await api.getBalances(selectedHomeId)
+      setBalances(updatedBalances)
+    } catch (err) {
+      // Keep the share unpaid in UI state when payment fails.
+      setPaymentError(err instanceof Error ? err.message : 'Payment failed. Share remains unpaid.')
+    } finally {
+      window.clearTimeout(slowTimer)
+      setIsSlow(false)
+      setPayingShareIds((prev) => {
+        const next = new Set(prev)
+        next.delete(shareId)
+        return next
+      })
+    }
+  }
+
   if (initialLoading) {
     return (
       <main>
@@ -117,11 +160,11 @@ function HomePage() {
     <main>
       {pageError ? (
         <div className="alert alert-error" role="alert">
-          <span>{pageError}</span>{' '}
+          <span>{pageError}</span>
           <button
             type="button"
             className="secondary"
-            style={{ marginLeft: 8 }}
+            style={{ marginLeft: 10 }}
             onClick={() => (selectedHomeId ? loadHomeData(selectedHomeId) : loadHomes())}
           >
             Retry
@@ -154,18 +197,18 @@ function HomePage() {
 
         <div className="stack">
           {selectedHomeId ? (
-            <section className="card">
-              <h2>Overview</h2>
-              {homeLoading ? (
-                <p className="muted">Loading home data...</p>
-              ) : (
-                <p className="muted">
-                  {bills.length} {bills.length === 1 ? 'bill' : 'bills'} and {balances.length}{' '}
-                  {balances.length === 1 ? 'member balance' : 'member balances'} loaded. Full bills
-                  and payments UI coming in Milestone 7.
-                </p>
-              )}
-            </section>
+            <>
+              <BalancesPanel balances={balances} loading={homeLoading} />
+              <BillsPanel
+                bills={bills}
+                members={members}
+                loading={homeLoading}
+                payingShareIds={payingShareIds}
+                paymentError={paymentError}
+                onDismissPaymentError={() => setPaymentError(null)}
+                onPayShare={handlePayShare}
+              />
+            </>
           ) : (
             <section className="card">
               <h2>Getting Started</h2>
