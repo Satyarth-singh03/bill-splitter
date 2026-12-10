@@ -16,3 +16,17 @@ export function validateNonEmptyName(value: unknown, label: string): string {
 
   return trimmed
 }
+
+export function validatePositiveWholeCents(value: unknown): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value) ||
+    !Number.isSafeInteger(value) ||
+    value <= 0
+  ) {
+    throw new AppError(422, 'totalCents must be a positive whole number')
+  }
+
+  return value
+}
