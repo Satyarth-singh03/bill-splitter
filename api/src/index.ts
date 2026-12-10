@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { handleError, handleNotFound } from './errors'
 import { billsRoutes } from './routes/bills'
 import { homesRoutes } from './routes/homes'
+import { paymentsRoutes } from './routes/payments'
 
 const app = new Hono<{ Bindings: Env }>()
 
@@ -11,5 +12,6 @@ app.notFound(handleNotFound)
 app.get('/api/health', (c) => c.json({ status: 'ok' }))
 app.route('/', homesRoutes)
 app.route('/', billsRoutes)
+app.route('/', paymentsRoutes)
 
 export default app
