@@ -8,6 +8,8 @@ import type {
   HomeDetails,
   HomeInvitation,
   Member,
+  MemberNetBalance,
+  SettlementSuggestion,
   Share,
   User,
 } from '../types'
@@ -251,6 +253,16 @@ export async function getBalances(homeId: string): Promise<Balance[]> {
     `/api/homes/${encodeURIComponent(homeId)}/balances`,
   )
   return data.balances
+}
+
+export function getHomeSettlements(homeId: string): Promise<{
+  netBalances: MemberNetBalance[]
+  settlements: SettlementSuggestion[]
+}> {
+  return requestJson<{
+    netBalances: MemberNetBalance[]
+    settlements: SettlementSuggestion[]
+  }>(`/api/homes/${encodeURIComponent(homeId)}/settlements`)
 }
 
 export function payShare(billId: string, shareId: string, idempotencyKey: string): Promise<Share> {

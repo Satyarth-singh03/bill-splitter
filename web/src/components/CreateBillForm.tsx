@@ -233,7 +233,7 @@ export function CreateBillForm({ members, currentUserId, onCreateBill }: CreateB
           </div>
 
           <div className="field">
-            <label htmlFor="bill-amount">Total amount</label>
+            <label htmlFor="bill-amount">Total amount (₹)</label>
             <input
               id="bill-amount"
               type="text"

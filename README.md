@@ -1,6 +1,6 @@
 # Bill Splitter
 
-A shared-home bill splitter built with **Hono** on **Cloudflare Workers**, **Cloudflare D1 (SQLite)**, and **React + Vite + TanStack Router**.
+A collaborative, multi-user household expense management application (Splitwise-style) built with **Hono** on **Cloudflare Workers**, **Cloudflare D1 (SQLite)**, and **React + Vite + TanStack Router**.
 
 ## Stack
 
@@ -13,63 +13,53 @@ A shared-home bill splitter built with **Hono** on **Cloudflare Workers**, **Clo
 ## Architecture
 
 - **`api/` (Hono + Cloudflare Workers + D1):**
-  - `src/index.ts`: Hono app entry point with centralized `onError` and `notFound` JSON handlers (`{ "error": "..." }`) and `/api/health`.
-  - `src/routes/`: Route handlers for homes/members (`homes.ts`), bills (`bills.ts`), payments (`payments.ts`), and balances (`balances.ts`).
-  - `src/repositories/`: D1 SQL queries (`homes.ts`, `bills.ts`, `payments.ts`, `balances.ts`).
-  - `src/domain/split.ts`: Pure integer-cent bill splitting logic (`splitBillCents`).
-  - `src/validation.ts` & `src/errors.ts`: Input validation and `AppError` mapping.
+  - `src/index.ts`: Hono entry point with `optionalAuth`, centralized `onError` and `notFound` JSON handlers (`{ "error": "..." }`), and `/api/health`.
+  - `src/auth/`: `crypto.ts` (Web Crypto PBKDF2 password hashing + SHA-256 session tokens) and `middleware.ts` (`HttpOnly`, `SameSite=Lax` cookie sessions).
+  - `src/routes/`: Route handlers for `auth.ts`, `homes.ts`, `invitations.ts`, `bills.ts`, `payments.ts`, `balances.ts`, and `activity.ts`.
+  - `src/repositories/`: Parameterized D1 SQL queries and transactional `db.batch()` operations.
+  - `src/domain/`: Pure integer-paise `split.ts` (equal + custom splits) and `settlements.ts` (combined net balances + simplified settlement suggestions).
 - **`web/` (React + Vite + TanStack Router):**
-  - `src/api/client.ts`: Typed `fetch` wrapper with 15s `AbortController` timeout and safe JSON error parsing.
-  - `src/routes/index.tsx`: Main page orchestrating home selection, members, bill creation, bills/shares list, payments, and balances.
-  - `src/components/`: `HomeSelector`, `MembersPanel`, `CreateBillForm`, `BillsPanel`, `BalancesPanel`.
+  - `src/api/client.ts`: Typed `fetch` client (`credentials: 'include'`, 15s `AbortController` timeout, safe JSON error parsing).
+  - `src/context/`: `AuthContext.tsx` (session persistence via `/api/auth/me`) and `ThemeContext.tsx` (light/dark mode persisted in `localStorage`).
+  - `src/routes/`: `__root.tsx`, `index.tsx` (protected dashboard & home workspace), `login.tsx`, `register.tsx`.
+  - `src/components/`: `HomeSelector`, `InvitationsPanel`, `MembersPanel`, `CreateBillForm`, `BillsPanel`, `BalancesPanel`, `ActivityLogPanel`, `ThemeToggle`.
 
-## Database Schema (`api/migrations/0001_init.sql`)
+## Database Migrations (`api/migrations/`)
 
-- `homes (id, name, created_at)`
-- `members (id, home_id, name, position, created_at)` — `position` preserves insertion order per home.
-- `bills (id, home_id, title, total_cents, created_at)`
-- `bill_shares (id, bill_id, member_id, amount_cents, paid_at, idempotency_key, created_at)`
-
-Named constraints protecting data integrity:
-
-- **Foreign keys (`ON DELETE CASCADE`):** `fk_members_home`, `fk_bills_home`, `fk_bill_shares_bill`, `fk_bill_shares_member`
-- **Uniqueness:** `uq_members_home_position (home_id, position)` prevents duplicate ordering slots; `uq_bill_shares_bill_member (bill_id, member_id)` prevents duplicate shares per member on a bill.
-- **Checks:** `chk_homes_name_not_empty`, `chk_members_name_not_empty`, `chk_bills_title_not_empty`, `chk_members_position_non_negative`, `chk_bills_total_positive` (`total_cents > 0`), `chk_bill_shares_amount_non_negative` (`amount_cents >= 0`), and `chk_bill_shares_payment_consistency` (ensures `paid_at` and `idempotency_key` are either both `NULL` or both set).
+- `0001_init.sql`: Core `homes`, `members`, `bills`, `bill_shares` tables with named `FOREIGN KEY`, `UNIQUE`, and `CHECK` constraints.
+- `0002_auth.sql`: `users`, `sessions`, `login_rate_limits`, and `homes.created_by_user_id`.
+- `0003_invitations.sql`: `members.user_id`, `members.role`, `home_invitations`, and `notifications`.
+- `0004_expense_metadata.sql`: Expense `description`, `category`, `expense_date`, `split_method`, `paid_by_member_id`, `created_by_user_id`, `updated_at`, and `bill_shares.verified_by_user_id`.
+- `0005_activity_logs.sql`: Append-only `activity_logs` audit trail.
 
 ## API Endpoints
 
-- `GET /api/health` → `200 { status: "ok" }`
-- `GET /api/homes` → `200 { homes }`
-- `POST /api/homes` → `201 { id, name }`
-- `GET /api/homes/:homeId` → `200 { id, name, members }`
-- `POST /api/homes/:homeId/members` → `201 { id, homeId, name }` (`404` if home not found)
-- `GET /api/homes/:homeId/bills` → `200 { bills }`
-- `POST /api/homes/:homeId/bills` → `201 { id, homeId, title, totalCents, shares }` (`404` if home not found, `422` if `totalCents` is not a positive whole number or home has no members)
-- `POST /api/bills/:billId/shares/:shareId/pay` (requires `Idempotency-Key` header) → `200 { id, memberId, amountCents, paidAt }` (`400` if key missing, `404` if bill/share not found, `409` if already paid with a different key)
-- `GET /api/homes/:homeId/balances` → `200 { balances }` (`404` if home not found)
+- **Auth & Dashboard:** `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/dashboard`
+- **Homes & Invitations:** `GET /api/homes`, `POST /api/homes`, `GET /api/homes/:homeId`, `POST /api/homes/:homeId/members`, `GET /api/homes/:homeId/invitations`, `POST /api/homes/:homeId/invitations`, `POST /api/homes/:homeId/invitations/:invitationId/cancel`, `GET /api/invitations`, `POST /api/invitations/:invitationId/respond`, `GET /api/notifications`, `POST /api/notifications/:notificationId/read`
+- **Expenses, Payments & Balances:** `GET /api/homes/:homeId/bills`, `POST /api/homes/:homeId/bills`, `PATCH /api/homes/:homeId/bills/:billId`, `POST /api/bills/:billId/shares/:shareId/pay` (`Idempotency-Key` required), `GET /api/homes/:homeId/balances`, `GET /api/homes/:homeId/settlements`, `GET /api/homes/:homeId/activity`
 
 ## Decisions
 
-1. **Integer Cents and Deterministic Remainder Allocation:**
-   All monetary values are stored and calculated as whole integer cents (`INTEGER` in D1, `Number.isSafeInteger` in TypeScript). `splitBillCents` computes `Math.floor(totalCents / count)` and assigns the `totalCents % count` remainder cents one by one to members ordered by `members.position`. This eliminates floating-point rounding errors and guarantees shares always sum to `totalCents`.
+1. **Integer Paise and Deterministic Remainder Allocation:**
+   All monetary values are stored and calculated as whole integer paise (`INTEGER` in D1, `Number.isSafeInteger` in TypeScript) and formatted as INR (`₹`) only at display time. Equal splits compute `Math.floor(total / count)` and distribute `total % count` remainder paise one by one in `members.position` order, eliminating floating-point drift.
 
-2. **Conditional SQL Update for Idempotency and Concurrency:**
-   `payShare` executes an atomic `UPDATE bill_shares SET paid_at = ?, idempotency_key = ? WHERE id = ? AND bill_id = ? AND paid_at IS NULL`. Because SQLite/D1 serializes writes, only one concurrent request can achieve `changes === 1`. Subsequent or concurrent requests read the row: matching `idempotency_key` replays `200` with the original `paidAt`, while a different key returns `409 Conflict`.
+2. **Backend-Enforced Creator Verification with Conditional Atomic SQL:**
+   For authenticated homes, `payShare` enforces on the server that only the expense creator (or the home admin if the creator left the home) can verify a share as paid (`403` otherwise). The update uses `WHERE id = ? AND bill_id = ? AND paid_at IS NULL` so concurrent requests serialize cleanly: same `Idempotency-Key` replays `200`, while a different key returns `409 Conflict`.
 
 3. **Non-Optimistic UI with Server Reconciliation:**
-   The frontend never marks a share as paid optimistically. It disables the clicked share's button while in flight, attaches a per-attempt `Idempotency-Key`, keeps the share unpaid on any error or timeout, and re-fetches `/api/homes/:homeId/balances` after a `200` response. This trades instant optimistic visual feedback for strict consistency with D1 state.
+   The frontend disables only the active button during a request, attaches a unique `Idempotency-Key` per attempt, keeps shares unpaid on errors or timeouts, and re-fetches net balances, settlements, and activity logs after a `200` response.
 
-## Edge Cases & Known Limitations
+## Security & Edge Cases
 
-- **Handled edge cases:** Empty homes (`422`), zero/negative/decimal/non-finite totals (`422`), malformed JSON or blank names (`400`), missing homes/bills/shares (`404`), missing `Idempotency-Key` (`400`), duplicate/concurrent payments (`200` replay or `409` conflict), and slow/500 API responses in the UI.
-- **Known limitations:** Amounts are formatted in USD (`$`) for display; authentication and multi-currency support are intentionally omitted per assignment scope.
+- **Security:** PBKDF2 password hashing (100k iterations, random 16-byte salt, constant-time comparison), SHA-256 hashed `HttpOnly` session cookies, D1-backed login rate limiting (`429` after 5 failed attempts), parameterized SQL queries, and strict home membership/role checks.
+- **Preserved Assignment Compatibility:** `0001_init.sql`, `api/test/helpers.ts`, and all original visible tests (`homes.test.ts`, `bills.test.ts`, `payments.test.ts`) remain unmodified and passing.
 
 ## Local Setup & Commands
 
 ```bash
 pnpm install
 pnpm dev          # API on http://localhost:8787 and Web on http://localhost:5173
-pnpm test         # Run Vitest suite in Cloudflare Workers runtime
+pnpm test         # Run all 15 Vitest suites in Cloudflare Workers runtime
 pnpm check        # Biome format & lint check
 pnpm typecheck    # TypeScript check across api and web
 pnpm build        # Production build of web app

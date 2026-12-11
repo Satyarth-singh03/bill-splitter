@@ -1,5 +1,7 @@
 import { createRootRoute, Link, Outlet, useNavigate } from '@tanstack/react-router'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { AuthProvider, useAuth } from '../context/AuthContext'
+import { ThemeProvider } from '../context/ThemeContext'
 
 function AppLayout() {
   const { user, logout } = useAuth()
@@ -13,11 +15,16 @@ function AppLayout() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div>
-          <Link to="/" className="brand-link">
-            <h1>Bill Splitter</h1>
+        <div className="brand-row">
+          <Link to="/" className="brand-link" aria-label="Bill Splitter Home">
+            <img src="/logo.svg" alt="Bill Splitter logo" className="brand-logo" />
           </Link>
-          <p className="app-subtitle">Shared household expense management.</p>
+          <div>
+            <Link to="/" className="brand-link">
+              <h1>Bill Splitter</h1>
+            </Link>
+            <p className="app-subtitle">Shared household expense management in INR.</p>
+          </div>
         </div>
 
         <nav className="header-nav" aria-label="User navigation">
@@ -40,6 +47,7 @@ function AppLayout() {
               </Link>
             </>
           )}
+          <ThemeToggle />
         </nav>
       </header>
       <Outlet />
@@ -49,8 +57,10 @@ function AppLayout() {
 
 export const Route = createRootRoute({
   component: () => (
-    <AuthProvider>
-      <AppLayout />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppLayout />
+      </AuthProvider>
+    </ThemeProvider>
   ),
 })

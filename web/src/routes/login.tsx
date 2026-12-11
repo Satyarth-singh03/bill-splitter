@@ -43,7 +43,12 @@ function LoginPage() {
   return (
     <main className="auth-container">
       <section className="card auth-card" aria-labelledby="login-heading">
-        <h2 id="login-heading">Log in to Bill Splitter</h2>
+        <div className="auth-brand">
+          <img src="/logo.svg" alt="Bill Splitter logo" className="brand-logo" />
+          <h2 id="login-heading" style={{ margin: 0 }}>
+            Log in to Bill Splitter
+          </h2>
+        </div>
         <p className="muted" style={{ marginBottom: 16 }}>
           Access your shared homes, expenses, and balances.
         </p>

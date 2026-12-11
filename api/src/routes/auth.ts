@@ -17,6 +17,7 @@ import {
   findUserWithCredentialsByEmail,
   recordFailedLogin,
 } from '../repositories/auth'
+import { getUserDashboardTotals } from '../repositories/balances'
 import { listCreatedAndJoinedHomes } from '../repositories/homes'
 import { countPendingInvitationsForUser } from '../repositories/invitations'
 import type { AppVariables } from '../types'
@@ -101,9 +102,10 @@ authRoutes.get('/api/auth/me', (c) => {
 
 authRoutes.get('/api/dashboard', async (c) => {
   const user = requireUser(c)
-  const [{ createdHomes, memberHomes }, pendingInvitationsCount] = await Promise.all([
+  const [{ createdHomes, memberHomes }, pendingInvitationsCount, totals] = await Promise.all([
     listCreatedAndJoinedHomes(c.env.DB, user.id),
     countPendingInvitationsForUser(c.env.DB, user.id),
+    getUserDashboardTotals(c.env.DB, user),
   ])
   return c.json(
     {
@@ -111,8 +113,8 @@ authRoutes.get('/api/dashboard', async (c) => {
       createdHomes,
       memberHomes,
       pendingInvitationsCount,
-      totalOutstandingPaise: 0,
-      netBalancePaise: 0,
+      totalOutstandingPaise: totals.totalOutstandingPaise,
+      netBalancePaise: totals.netBalancePaise,
     },
     200,
   )

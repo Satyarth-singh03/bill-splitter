@@ -62,7 +62,12 @@ function RegisterPage() {
   return (
     <main className="auth-container">
       <section className="card auth-card" aria-labelledby="register-heading">
-        <h2 id="register-heading">Create your account</h2>
+        <div className="auth-brand">
+          <img src="/logo.svg" alt="Bill Splitter logo" className="brand-logo" />
+          <h2 id="register-heading" style={{ margin: 0 }}>
+            Create your account
+          </h2>
+        </div>
         <p className="muted" style={{ marginBottom: 16 }}>
           Start splitting household bills with roommates and family.
         </p>

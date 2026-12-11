@@ -97,3 +97,21 @@ export type Balance = {
   name: string
   outstandingCents: number
 }
+
+export type MemberNetBalance = {
+  memberId: string
+  name: string
+  totalPaidCents: number
+  totalShareCents: number
+  unpaidOwedCents: number
+  unpaidReceivableCents: number
+  netCents: number
+}
+
+export type SettlementSuggestion = {
+  fromMemberId: string
+  fromName: string
+  toMemberId: string
+  toName: string
+  amountCents: number
+}

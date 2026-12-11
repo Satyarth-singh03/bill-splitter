@@ -12,12 +12,13 @@ import { useAuth } from '../context/AuthContext'
 import type {
   ActivityLog,
   AppNotification,
-  Balance,
   Bill,
   DashboardSummary,
   Home,
   HomeInvitation,
   Member,
+  MemberNetBalance,
+  SettlementSuggestion,
 } from '../types'
 import { formatCents } from '../utils/format'
 
@@ -36,7 +37,8 @@ function HomePage() {
   const [members, setMembers] = useState<Member[]>([])
   const [homeInvitations, setHomeInvitations] = useState<HomeInvitation[]>([])
   const [bills, setBills] = useState<Bill[]>([])
-  const [balances, setBalances] = useState<Balance[]>([])
+  const [netBalances, setNetBalances] = useState<MemberNetBalance[]>([])
+  const [settlements, setSettlements] = useState<SettlementSuggestion[]>([])
   const [activity, setActivity] = useState<ActivityLog[]>([])
 
   const [initialLoading, setInitialLoading] = useState(false)
@@ -52,18 +54,19 @@ function HomePage() {
     const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
 
     try {
-      const [details, invitationsForHome, homeBills, homeBalances, homeActivity] =
+      const [details, invitationsForHome, homeBills, settlementSummary, homeActivity] =
         await Promise.all([
           api.getHomeDetails(homeId),
           api.listHomeInvitations(homeId),
           api.listBills(homeId),
-          api.getBalances(homeId),
+          api.getHomeSettlements(homeId),
           api.listHomeActivity(homeId),
         ])
       setMembers(details.members)
       setHomeInvitations(invitationsForHome)
       setBills(homeBills)
-      setBalances(homeBalances)
+      setNetBalances(settlementSummary.netBalances)
+      setSettlements(settlementSummary.settlements)
       setActivity(homeActivity)
     } catch (err) {
       setPageError(err instanceof Error ? err.message : 'Failed to load home details.')
@@ -115,7 +118,8 @@ function HomePage() {
       setMembers([])
       setHomeInvitations([])
       setBills([])
-      setBalances([])
+      setNetBalances([])
+      setSettlements([])
     }
   }, [authLoading, user, loadDashboardAndHomes])
 
@@ -127,7 +131,8 @@ function HomePage() {
       setMembers([])
       setHomeInvitations([])
       setBills([])
-      setBalances([])
+      setNetBalances([])
+      setSettlements([])
     }
   }, [user, selectedHomeId, loadHomeData])
 
@@ -178,7 +183,7 @@ function HomePage() {
   }) {
     if (!selectedHomeId) return
     await api.createBill(selectedHomeId, input)
-    await loadHomeData(selectedHomeId)
+    await Promise.all([loadHomeData(selectedHomeId), loadDashboardAndHomes()])
   }
 
   async function handleUpdateBill(
@@ -212,12 +217,15 @@ function HomePage() {
         ),
       )
 
-      const [updatedBalances, updatedActivity] = await Promise.all([
-        api.getBalances(selectedHomeId),
+      const [settlementSummary, updatedActivity, summary] = await Promise.all([
+        api.getHomeSettlements(selectedHomeId),
         api.listHomeActivity(selectedHomeId),
+        api.getDashboard(),
       ])
-      setBalances(updatedBalances)
+      setNetBalances(settlementSummary.netBalances)
+      setSettlements(settlementSummary.settlements)
       setActivity(updatedActivity)
+      setDashboard(summary)
     } catch (err) {
       setPaymentError(err instanceof Error ? err.message : 'Payment failed. Share remains unpaid.')
     } finally {
@@ -371,7 +379,11 @@ function HomePage() {
                   </div>
                 </section>
               ) : null}
-              <BalancesPanel balances={balances} loading={homeLoading} />
+              <BalancesPanel
+                netBalances={netBalances}
+                settlements={settlements}
+                loading={homeLoading}
+              />
               <BillsPanel
                 bills={bills}
                 members={members}
