@@ -167,9 +167,20 @@ function HomePage() {
     expenseDate?: string
     paidByMemberId?: string
     participantMemberIds?: string[]
+    splitMethod?: 'equal' | 'custom'
+    customShares?: Array<{ memberId: string; amountCents: number }>
   }) {
     if (!selectedHomeId) return
     await api.createBill(selectedHomeId, input)
+    await loadHomeData(selectedHomeId)
+  }
+
+  async function handleUpdateBill(
+    billId: string,
+    input: { title: string; description?: string; category?: string; expenseDate?: string },
+  ) {
+    if (!selectedHomeId) return
+    await api.updateBill(selectedHomeId, billId, input)
     await loadHomeData(selectedHomeId)
   }
 
@@ -354,11 +365,14 @@ function HomePage() {
               <BillsPanel
                 bills={bills}
                 members={members}
+                currentUserId={user.id}
+                isAdmin={isSelectedHomeAdmin}
                 loading={homeLoading}
                 payingShareIds={payingShareIds}
                 paymentError={paymentError}
                 onDismissPaymentError={() => setPaymentError(null)}
                 onPayShare={handlePayShare}
+                onUpdateBill={handleUpdateBill}
               />
             </>
           ) : (

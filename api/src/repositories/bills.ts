@@ -1,7 +1,7 @@
-import { splitBillCents } from '../domain/split'
+import { splitBillCents, validateCustomShares } from '../domain/split'
 import { AppError } from '../errors'
 import type { Bill, Share, SplitMethod, User } from '../types'
-import { assertHomeAccess, findHomeById, listMembersByHome } from './homes'
+import { assertHomeAccess, assertHomeAdmin, findHomeById, listMembersByHome } from './homes'
 
 type BillRow = {
   id: string
@@ -90,7 +90,24 @@ export async function createBill(
   }
 
   const splitMethod: SplitMethod = options.splitMethod ?? 'equal'
-  const calculatedShares = splitBillCents(totalCents, participantIds)
+  let calculatedShares: Array<{ memberId: string; amountCents: number }>
+
+  if (splitMethod === 'custom') {
+    if (!options.customShares) {
+      throw new AppError(422, 'customShares is required when splitMethod is custom')
+    }
+    try {
+      calculatedShares = validateCustomShares(
+        totalCents,
+        options.customShares,
+        members.map((m) => m.id),
+      )
+    } catch (err) {
+      throw new AppError(422, err instanceof Error ? err.message : 'Invalid custom shares')
+    }
+  } else {
+    calculatedShares = splitBillCents(totalCents, participantIds)
+  }
 
   const billId = crypto.randomUUID()
   const nowIso = new Date().toISOString()
@@ -246,4 +263,65 @@ export async function listBillsByHome(
     updatedAt: bill.updated_at,
     shares: sharesByBill.get(bill.id) ?? [],
   }))
+}
+
+export async function updateBillMetadata(
+  db: D1Database,
+  homeId: string,
+  billId: string,
+  user: User,
+  updates: {
+    title: string
+    description: string | null
+    category: string
+    expenseDate: string
+  },
+): Promise<Bill> {
+  const home = await findHomeById(db, homeId)
+  if (!home) {
+    throw new AppError(404, 'Home not found')
+  }
+  await assertHomeAccess(db, home, user)
+
+  const billRow = await db
+    .prepare('SELECT id, home_id, created_by_user_id FROM bills WHERE id = ? AND home_id = ?')
+    .bind(billId, homeId)
+    .first<{ id: string; home_id: string; created_by_user_id: string | null }>()
+
+  if (!billRow) {
+    throw new AppError(404, 'Bill not found')
+  }
+
+  if (billRow.created_by_user_id !== user.id) {
+    try {
+      await assertHomeAdmin(db, home, user)
+    } catch {
+      throw new AppError(403, 'Only the expense creator or home admin can edit this expense')
+    }
+  }
+
+  const nowIso = new Date().toISOString()
+  await db
+    .prepare(
+      `UPDATE bills
+       SET title = ?, description = ?, category = ?, expense_date = ?, updated_at = ?
+       WHERE id = ? AND home_id = ?`,
+    )
+    .bind(
+      updates.title,
+      updates.description,
+      updates.category,
+      updates.expenseDate,
+      nowIso,
+      billId,
+      homeId,
+    )
+    .run()
+
+  const bills = await listBillsByHome(db, homeId, user)
+  const updated = bills.find((b) => b.id === billId)
+  if (!updated) {
+    throw new AppError(404, 'Bill not found')
+  }
+  return updated
 }

@@ -209,12 +209,33 @@ export function createBill(
     expenseDate?: string
     paidByMemberId?: string
     participantMemberIds?: string[]
+    splitMethod?: 'equal' | 'custom'
+    customShares?: Array<{ memberId: string; amountCents: number }>
   },
 ): Promise<Bill> {
   return requestJson<Bill>(`/api/homes/${encodeURIComponent(homeId)}/bills`, {
     method: 'POST',
     body: JSON.stringify(input),
   })
+}
+
+export function updateBill(
+  homeId: string,
+  billId: string,
+  input: {
+    title: string
+    description?: string
+    category?: string
+    expenseDate?: string
+  },
+): Promise<Bill> {
+  return requestJson<Bill>(
+    `/api/homes/${encodeURIComponent(homeId)}/bills/${encodeURIComponent(billId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  )
 }
 
 export async function getBalances(homeId: string): Promise<Balance[]> {

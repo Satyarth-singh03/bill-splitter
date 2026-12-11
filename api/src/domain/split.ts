@@ -24,3 +24,42 @@ export function splitBillCents(totalCents: number, memberIds: string[]): Calcula
     amountCents: index < remainder ? baseShare + 1 : baseShare,
   }))
 }
+
+export function validateCustomShares(
+  totalCents: number,
+  customShares: CalculatedShare[],
+  orderedHomeMemberIds: string[],
+): CalculatedShare[] {
+  if (customShares.length === 0) {
+    throw new Error('Select at least one member for a custom split')
+  }
+
+  const validSet = new Set(orderedHomeMemberIds)
+  const byMember = new Map<string, number>()
+
+  for (const share of customShares) {
+    if (!validSet.has(share.memberId)) {
+      throw new Error('All split participants must belong to this home')
+    }
+    if (byMember.has(share.memberId)) {
+      throw new Error('Duplicate member in custom split')
+    }
+    if (!Number.isSafeInteger(share.amountCents) || share.amountCents < 0) {
+      throw new Error('Custom share amounts must be non-negative whole numbers')
+    }
+    byMember.set(share.memberId, share.amountCents)
+  }
+
+  const sum = Array.from(byMember.values()).reduce((acc, amt) => acc + amt, 0)
+  if (sum !== totalCents) {
+    throw new Error('Custom shares must add up exactly to the total amount')
+  }
+
+  // Return in canonical home member insertion order
+  return orderedHomeMemberIds
+    .filter((id) => byMember.has(id))
+    .map((memberId) => ({
+      memberId,
+      amountCents: byMember.get(memberId) ?? 0,
+    }))
+}

@@ -1,27 +1,44 @@
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import type { Bill, Member } from '../types'
 import { formatCents, formatPaidTimestamp } from '../utils/format'
 
 type BillsPanelProps = {
   bills: Bill[]
   members: Member[]
+  currentUserId: string
+  isAdmin: boolean
   loading: boolean
   payingShareIds: ReadonlySet<string>
   paymentError: string | null
   onDismissPaymentError: () => void
   onPayShare: (billId: string, shareId: string) => Promise<void>
+  onUpdateBill: (
+    billId: string,
+    input: { title: string; description?: string; category?: string; expenseDate?: string },
+  ) => Promise<void>
 }
 
 export function BillsPanel({
   bills,
   members,
+  currentUserId,
+  isAdmin,
   loading,
   payingShareIds,
   paymentError,
   onDismissPaymentError,
   onPayShare,
+  onUpdateBill,
 }: BillsPanelProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
+  const [editingBillId, setEditingBillId] = useState<string | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [editCategory, setEditCategory] = useState('General')
+  const [editDate, setEditDate] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+
   const memberNameById = new Map(members.map((member) => [member.id, member.name]))
 
   function toggleExpanded(billId: string) {
@@ -34,6 +51,38 @@ export function BillsPanel({
       }
       return next
     })
+  }
+
+  function startEditing(bill: Bill) {
+    setEditingBillId(bill.id)
+    setEditTitle(bill.title)
+    setEditDescription(bill.description ?? '')
+    setEditCategory(bill.category ?? 'General')
+    setEditDate(bill.expenseDate ?? new Date().toISOString().slice(0, 10))
+    setEditError(null)
+  }
+
+  async function handleSaveEdit(event: FormEvent, billId: string) {
+    event.preventDefault()
+    if (!editTitle.trim()) {
+      setEditError('Title cannot be empty.')
+      return
+    }
+    setSavingEdit(true)
+    setEditError(null)
+    try {
+      await onUpdateBill(billId, {
+        title: editTitle.trim(),
+        description: editDescription.trim() || undefined,
+        category: editCategory.trim() || 'General',
+        expenseDate: editDate,
+      })
+      setEditingBillId(null)
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to update expense.')
+    } finally {
+      setSavingEdit(false)
+    }
   }
 
   return (
@@ -66,6 +115,8 @@ export function BillsPanel({
             const paidCount = bill.shares.filter((share) => share.paidAt !== null).length
             const isSettled = bill.shares.length > 0 && paidCount === bill.shares.length
             const isExpanded = expandedIds.has(bill.id)
+            const canEdit = bill.createdByUserId === currentUserId || isAdmin
+            const isEditing = editingBillId === bill.id
 
             return (
               <article key={bill.id} className="bill-card">
@@ -91,13 +142,81 @@ export function BillsPanel({
                   </div>
                 </div>
 
-                {bill.description ? (
+                {bill.description && !isEditing ? (
                   <p className="muted" style={{ marginBottom: 8 }}>
                     {bill.description}
                   </p>
                 ) : null}
 
-                <div style={{ marginBottom: isExpanded ? 10 : 0 }}>
+                {isEditing ? (
+                  <form
+                    onSubmit={(event) => void handleSaveEdit(event, bill.id)}
+                    style={{ marginBottom: 10 }}
+                  >
+                    {editError ? (
+                      <div className="alert alert-error" role="alert">
+                        {editError}
+                      </div>
+                    ) : null}
+                    <div className="field">
+                      <label htmlFor={`edit-title-${bill.id}`}>Title</label>
+                      <input
+                        id={`edit-title-${bill.id}`}
+                        type="text"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        disabled={savingEdit}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`edit-desc-${bill.id}`}>Description</label>
+                      <input
+                        id={`edit-desc-${bill.id}`}
+                        type="text"
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                        disabled={savingEdit}
+                      />
+                    </div>
+                    <div className="inline-form" style={{ marginBottom: 10 }}>
+                      <div className="field">
+                        <label htmlFor={`edit-cat-${bill.id}`}>Category</label>
+                        <input
+                          id={`edit-cat-${bill.id}`}
+                          type="text"
+                          value={editCategory}
+                          onChange={(e) => setEditCategory(e.target.value)}
+                          disabled={savingEdit}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`edit-date-${bill.id}`}>Date</label>
+                        <input
+                          id={`edit-date-${bill.id}`}
+                          type="date"
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          disabled={savingEdit}
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="submit" disabled={savingEdit}>
+                        {savingEdit ? 'Saving...' : 'Save'}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={savingEdit}
+                        onClick={() => setEditingBillId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+
+                <div style={{ display: 'flex', gap: 8, marginBottom: isExpanded ? 10 : 0 }}>
                   <button
                     type="button"
                     className="secondary"
@@ -105,6 +224,11 @@ export function BillsPanel({
                   >
                     {isExpanded ? 'Hide details' : 'View shares & details'}
                   </button>
+                  {canEdit && !isEditing ? (
+                    <button type="button" className="secondary" onClick={() => startEditing(bill)}>
+                      Edit
+                    </button>
+                  ) : null}
                 </div>
 
                 {isExpanded ? (

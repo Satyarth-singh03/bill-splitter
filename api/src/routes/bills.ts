@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
+import { requireUser } from '../auth/middleware'
 import { AppError, parseJsonBody } from '../errors'
-import { createBill, listBillsByHome } from '../repositories/bills'
-import type { AppVariables } from '../types'
+import { createBill, listBillsByHome, updateBillMetadata } from '../repositories/bills'
+import type { AppVariables, SplitMethod } from '../types'
 import {
   validateNonEmptyName,
   validateOptionalDate,
@@ -47,12 +48,59 @@ billsRoutes.post('/api/homes/:homeId/bills', async (c) => {
     participantMemberIds = body.participantMemberIds
   }
 
+  let splitMethod: SplitMethod = 'equal'
+  if (body.splitMethod !== undefined) {
+    if (body.splitMethod !== 'equal' && body.splitMethod !== 'custom') {
+      throw new AppError(400, "splitMethod must be 'equal' or 'custom'")
+    }
+    splitMethod = body.splitMethod
+  }
+
+  let customShares: Array<{ memberId: string; amountCents: number }> | undefined
+  if (body.customShares !== undefined) {
+    if (!Array.isArray(body.customShares)) {
+      throw new AppError(400, 'customShares must be an array')
+    }
+    customShares = body.customShares.map((item) => {
+      if (typeof item !== 'object' || item === null) {
+        throw new AppError(422, 'Each custom share must be an object')
+      }
+      const entry = item as Record<string, unknown>
+      if (typeof entry.memberId !== 'string' || typeof entry.amountCents !== 'number') {
+        throw new AppError(422, 'Each custom share must include memberId and numeric amountCents')
+      }
+      return { memberId: entry.memberId, amountCents: entry.amountCents }
+    })
+  }
+
   const bill = await createBill(c.env.DB, homeId, title, totalCents, user, {
     description,
     category,
     expenseDate,
     paidByMemberId,
     participantMemberIds,
+    splitMethod,
+    customShares,
   })
   return c.json(bill, 201)
+})
+
+billsRoutes.patch('/api/homes/:homeId/bills/:billId', async (c) => {
+  const user = requireUser(c)
+  const homeId = c.req.param('homeId')
+  const billId = c.req.param('billId')
+  const body = await parseJsonBody(c)
+
+  const title = validateNonEmptyName(body.title, 'Bill title')
+  const description = validateOptionalText(body.description, 'Description', 500)
+  const category = validateOptionalText(body.category, 'Category', 50) ?? 'General'
+  const expenseDate = validateOptionalDate(body.expenseDate)
+
+  const updated = await updateBillMetadata(c.env.DB, homeId, billId, user, {
+    title,
+    description,
+    category,
+    expenseDate,
+  })
+  return c.json(updated, 200)
 })
