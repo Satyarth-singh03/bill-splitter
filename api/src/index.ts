@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { optionalAuth } from './auth/middleware'
 import { handleError, handleNotFound } from './errors'
+import { activityRoutes } from './routes/activity'
 import { authRoutes } from './routes/auth'
 import { balancesRoutes } from './routes/balances'
 import { billsRoutes } from './routes/bills'
@@ -23,5 +24,6 @@ app.route('/', invitationsRoutes)
 app.route('/', billsRoutes)
 app.route('/', paymentsRoutes)
 app.route('/', balancesRoutes)
+app.route('/', activityRoutes)
 
 export default app

@@ -1,6 +1,7 @@
 import { splitBillCents, validateCustomShares } from '../domain/split'
 import { AppError } from '../errors'
 import type { Bill, Share, SplitMethod, User } from '../types'
+import { recordActivity } from './activity'
 import { assertHomeAccess, assertHomeAdmin, findHomeById, listMembersByHome } from './homes'
 
 type BillRow = {
@@ -168,6 +169,16 @@ export async function createBill(
 
   await db.batch(statements)
 
+  if (user) {
+    await recordActivity(db, {
+      homeId,
+      actorUserId: user.id,
+      actorName: user.name,
+      action: 'expense_created',
+      summary: `${user.name} added expense "${title}".`,
+    })
+  }
+
   return {
     id: billId,
     homeId,
@@ -323,5 +334,14 @@ export async function updateBillMetadata(
   if (!updated) {
     throw new AppError(404, 'Bill not found')
   }
+
+  await recordActivity(db, {
+    homeId,
+    actorUserId: user.id,
+    actorName: user.name,
+    action: 'expense_updated',
+    summary: `${user.name} updated expense "${updates.title}".`,
+  })
+
   return updated
 }

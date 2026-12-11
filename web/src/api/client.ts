@@ -1,4 +1,5 @@
 import type {
+  ActivityLog,
   AppNotification,
   Balance,
   Bill,
@@ -167,6 +168,13 @@ export async function markNotificationRead(notificationId: string): Promise<void
     `/api/notifications/${encodeURIComponent(notificationId)}/read`,
     { method: 'POST' },
   )
+}
+
+export async function listHomeActivity(homeId: string): Promise<ActivityLog[]> {
+  const data = await requestJson<{ activity: ActivityLog[] }>(
+    `/api/homes/${encodeURIComponent(homeId)}/activity`,
+  )
+  return data.activity
 }
 
 export async function listHomes(): Promise<Home[]> {

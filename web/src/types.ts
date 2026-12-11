@@ -50,6 +50,16 @@ export type AppNotification = {
   createdAt: string
 }
 
+export type ActivityLog = {
+  id: string
+  homeId: string
+  actorUserId: string | null
+  actorName: string
+  action: string
+  summary: string
+  createdAt: string
+}
+
 export type HomeDetails = Home & {
   members: Member[]
 }

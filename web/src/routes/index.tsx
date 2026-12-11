@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../api/client'
+import { ActivityLogPanel } from '../components/ActivityLogPanel'
 import { BalancesPanel } from '../components/BalancesPanel'
 import { BillsPanel } from '../components/BillsPanel'
 import { CreateBillForm } from '../components/CreateBillForm'
@@ -9,6 +10,7 @@ import { InvitationsPanel } from '../components/InvitationsPanel'
 import { MembersPanel } from '../components/MembersPanel'
 import { useAuth } from '../context/AuthContext'
 import type {
+  ActivityLog,
   AppNotification,
   Balance,
   Bill,
@@ -35,6 +37,7 @@ function HomePage() {
   const [homeInvitations, setHomeInvitations] = useState<HomeInvitation[]>([])
   const [bills, setBills] = useState<Bill[]>([])
   const [balances, setBalances] = useState<Balance[]>([])
+  const [activity, setActivity] = useState<ActivityLog[]>([])
 
   const [initialLoading, setInitialLoading] = useState(false)
   const [homeLoading, setHomeLoading] = useState(false)
@@ -49,16 +52,19 @@ function HomePage() {
     const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
 
     try {
-      const [details, invitationsForHome, homeBills, homeBalances] = await Promise.all([
-        api.getHomeDetails(homeId),
-        api.listHomeInvitations(homeId),
-        api.listBills(homeId),
-        api.getBalances(homeId),
-      ])
+      const [details, invitationsForHome, homeBills, homeBalances, homeActivity] =
+        await Promise.all([
+          api.getHomeDetails(homeId),
+          api.listHomeInvitations(homeId),
+          api.listBills(homeId),
+          api.getBalances(homeId),
+          api.listHomeActivity(homeId),
+        ])
       setMembers(details.members)
       setHomeInvitations(invitationsForHome)
       setBills(homeBills)
       setBalances(homeBalances)
+      setActivity(homeActivity)
     } catch (err) {
       setPageError(err instanceof Error ? err.message : 'Failed to load home details.')
     } finally {
@@ -206,8 +212,12 @@ function HomePage() {
         ),
       )
 
-      const updatedBalances = await api.getBalances(selectedHomeId)
+      const [updatedBalances, updatedActivity] = await Promise.all([
+        api.getBalances(selectedHomeId),
+        api.listHomeActivity(selectedHomeId),
+      ])
       setBalances(updatedBalances)
+      setActivity(updatedActivity)
     } catch (err) {
       setPaymentError(err instanceof Error ? err.message : 'Payment failed. Share remains unpaid.')
     } finally {
@@ -374,6 +384,7 @@ function HomePage() {
                 onPayShare={handlePayShare}
                 onUpdateBill={handleUpdateBill}
               />
+              <ActivityLogPanel activity={activity} loading={homeLoading} />
             </>
           ) : (
             <section className="card">

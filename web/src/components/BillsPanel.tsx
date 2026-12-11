@@ -238,6 +238,11 @@ export function BillsPanel({
                         share.memberName ?? memberNameById.get(share.memberId) ?? 'Unknown member'
                       const isPaid = share.paidAt !== null
                       const isPaying = payingShareIds.has(share.id)
+                      const creatorStillInHome =
+                        bill.createdByUserId !== null &&
+                        members.some((m) => m.userId === bill.createdByUserId)
+                      const canVerify =
+                        bill.createdByUserId === currentUserId || (!creatorStillInHome && isAdmin)
 
                       return (
                         <li key={share.id} className="share-row">
@@ -250,8 +255,11 @@ export function BillsPanel({
                             {isPaid ? (
                               <span className="badge badge-paid">
                                 Paid {share.paidAt ? `· ${formatPaidTimestamp(share.paidAt)}` : ''}
+                                {share.verifiedByName
+                                  ? ` · Verified by ${share.verifiedByName}`
+                                  : ''}
                               </span>
-                            ) : (
+                            ) : canVerify ? (
                               <>
                                 <span className="badge badge-unpaid">Unpaid</span>
                                 <button
@@ -259,9 +267,13 @@ export function BillsPanel({
                                   disabled={isPaying}
                                   onClick={() => void onPayShare(bill.id, share.id)}
                                 >
-                                  {isPaying ? 'Paying...' : 'Pay share'}
+                                  {isPaying ? 'Verifying...' : 'Verify paid'}
                                 </button>
                               </>
+                            ) : (
+                              <span className="badge badge-unpaid">
+                                Awaiting {bill.createdByName ?? 'creator'}&apos;s verification
+                              </span>
                             )}
                           </div>
                         </li>

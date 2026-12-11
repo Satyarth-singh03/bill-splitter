@@ -1,5 +1,6 @@
 import { AppError } from '../errors'
 import type { AppNotification, HomeInvitation, InvitationStatus, User } from '../types'
+import { recordActivity } from './activity'
 import { assertHomeAccess, assertHomeAdmin, findHomeById } from './homes'
 
 type InvitationRow = {
@@ -272,6 +273,16 @@ export async function respondToInvitation(
   }
 
   await db.batch(statements)
+
+  if (action === 'accept') {
+    await recordActivity(db, {
+      homeId: row.home_id,
+      actorUserId: user.id,
+      actorName: user.name,
+      action: 'invitation_accepted',
+      summary: `${user.name} accepted the invitation and joined ${row.home_name}.`,
+    })
+  }
 
   return {
     ...toInvitation(row),

@@ -1,5 +1,6 @@
 import { AppError } from '../errors'
 import type { Home, Member, User } from '../types'
+import { recordActivity } from './activity'
 
 type HomeRow = {
   id: string
@@ -42,6 +43,14 @@ export async function createHome(
       )
       .bind(memberId, id, creator.name, creator.id, 'admin'),
   ])
+
+  await recordActivity(db, {
+    homeId: id,
+    actorUserId: creator.id,
+    actorName: creator.name,
+    action: 'home_created',
+    summary: `${creator.name} created the home "${name}".`,
+  })
 
   return { id, name }
 }
