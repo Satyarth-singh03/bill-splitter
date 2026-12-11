@@ -57,8 +57,11 @@ export type HomeDetails = Home & {
 export type Share = {
   id: string
   memberId: string
+  memberName?: string
   amountCents: number
   paidAt: string | null
+  verifiedByUserId?: string | null
+  verifiedByName?: string | null
 }
 
 export type Bill = {
@@ -66,6 +69,16 @@ export type Bill = {
   homeId: string
   title: string
   totalCents: number
+  description?: string | null
+  category?: string
+  expenseDate?: string | null
+  splitMethod?: 'equal' | 'custom'
+  paidByMemberId?: string | null
+  paidByName?: string | null
+  createdByUserId?: string | null
+  createdByName?: string | null
+  createdAt?: string
+  updatedAt?: string | null
   shares: Share[]
 }
 

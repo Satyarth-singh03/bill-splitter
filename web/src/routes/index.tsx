@@ -238,6 +238,10 @@ function HomePage() {
     members.some((m) => m.userId === user.id && m.role === 'admin') ||
     (dashboard?.createdHomes.some((h) => h.id === selectedHomeId) ?? false)
 
+  const selectedHome = homes.find((h) => h.id === selectedHomeId) ?? null
+  const totalHomeExpensesCents = bills.reduce((sum, bill) => sum + bill.totalCents, 0)
+  const pendingHomeInvitesCount = homeInvitations.filter((inv) => inv.status === 'pending').length
+
   return (
     <main>
       {pageError ? (
@@ -316,6 +320,24 @@ function HomePage() {
         <div className="stack">
           {selectedHomeId ? (
             <>
+              {selectedHome ? (
+                <section className="card" aria-label="Shared home summary">
+                  <div className="bill-header" style={{ marginBottom: 0 }}>
+                    <div>
+                      <h2 style={{ margin: 0 }}>{selectedHome.name}</h2>
+                      <p className="muted">
+                        {members.length} {members.length === 1 ? 'member' : 'members'} ·{' '}
+                        {pendingHomeInvitesCount} pending{' '}
+                        {pendingHomeInvitesCount === 1 ? 'invitation' : 'invitations'}
+                      </p>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <span className="muted">Total expenses</span>
+                      <div className="bill-total">{formatCents(totalHomeExpensesCents)}</div>
+                    </div>
+                  </div>
+                </section>
+              ) : null}
               <BalancesPanel balances={balances} loading={homeLoading} />
               <BillsPanel
                 bills={bills}
