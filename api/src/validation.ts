@@ -30,3 +30,36 @@ export function validatePositiveWholeCents(value: unknown): number {
 
   return value
 }
+
+export function validateEmail(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new AppError(400, 'Email must be a string')
+  }
+
+  const normalized = value.trim().toLowerCase()
+  if (
+    normalized.length === 0 ||
+    normalized.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)
+  ) {
+    throw new AppError(400, 'Please enter a valid email address')
+  }
+
+  return normalized
+}
+
+export function validatePassword(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new AppError(400, 'Password must be a string')
+  }
+
+  if (value.length < 8) {
+    throw new AppError(400, 'Password must be at least 8 characters long')
+  }
+
+  if (value.length > 128) {
+    throw new AppError(400, 'Password must be 128 characters or fewer')
+  }
+
+  return value
+}

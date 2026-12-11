@@ -1,7 +1,7 @@
 import { splitBillCents } from '../domain/split'
 import { AppError } from '../errors'
-import type { Bill, Share } from '../types'
-import { findHomeById, listMembersByHome } from './homes'
+import type { Bill, Share, User } from '../types'
+import { assertHomeAccess, findHomeById, listMembersByHome } from './homes'
 
 type BillRow = {
   id: string
@@ -23,11 +23,13 @@ export async function createBill(
   homeId: string,
   title: string,
   totalCents: number,
+  user: User | null = null,
 ): Promise<Bill> {
   const home = await findHomeById(db, homeId)
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
+  assertHomeAccess(home, user)
 
   const members = await listMembersByHome(db, homeId)
   if (members.length === 0) {
@@ -71,11 +73,16 @@ export async function createBill(
   }
 }
 
-export async function listBillsByHome(db: D1Database, homeId: string): Promise<Bill[]> {
+export async function listBillsByHome(
+  db: D1Database,
+  homeId: string,
+  user: User | null = null,
+): Promise<Bill[]> {
   const home = await findHomeById(db, homeId)
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
+  assertHomeAccess(home, user)
 
   const billsResult = await db
     .prepare(

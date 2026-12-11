@@ -1,3 +1,18 @@
+export type User = {
+  id: string
+  name: string
+  email: string
+}
+
+export type DashboardSummary = {
+  user: User
+  createdHomes: Home[]
+  memberHomes: Home[]
+  pendingInvitationsCount: number
+  totalOutstandingPaise: number
+  netBalancePaise: number
+}
+
 export type Home = {
   id: string
   name: string

@@ -1,6 +1,6 @@
 import { AppError } from '../errors'
-import type { Balance } from '../types'
-import { findHomeById } from './homes'
+import type { Balance, User } from '../types'
+import { assertHomeAccess, findHomeById } from './homes'
 
 type BalanceRow = {
   member_id: string
@@ -8,11 +8,16 @@ type BalanceRow = {
   outstanding_cents: number
 }
 
-export async function getHomeBalances(db: D1Database, homeId: string): Promise<Balance[]> {
+export async function getHomeBalances(
+  db: D1Database,
+  homeId: string,
+  user: User | null = null,
+): Promise<Balance[]> {
   const home = await findHomeById(db, homeId)
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
+  assertHomeAccess(home, user)
 
   const result = await db
     .prepare(

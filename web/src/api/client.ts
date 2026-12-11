@@ -1,4 +1,13 @@
-import type { Balance, Bill, Home, HomeDetails, Member, Share } from '../types'
+import type {
+  Balance,
+  Bill,
+  DashboardSummary,
+  Home,
+  HomeDetails,
+  Member,
+  Share,
+  User,
+} from '../types'
 
 const REQUEST_TIMEOUT_MS = 15_000
 
@@ -24,6 +33,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
 
     const response = await fetch(path, {
       ...init,
+      credentials: 'include',
       headers,
       signal: controller.signal,
     })
@@ -65,6 +75,40 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   } finally {
     window.clearTimeout(timeoutId)
   }
+}
+
+export async function register(input: {
+  name: string
+  email: string
+  password: string
+  confirmPassword: string
+}): Promise<User> {
+  const data = await requestJson<{ user: User }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  return data.user
+}
+
+export async function login(input: { email: string; password: string }): Promise<User> {
+  const data = await requestJson<{ user: User }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  return data.user
+}
+
+export async function logout(): Promise<void> {
+  await requestJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' })
+}
+
+export async function getMe(): Promise<User> {
+  const data = await requestJson<{ user: User }>('/api/auth/me')
+  return data.user
+}
+
+export function getDashboard(): Promise<DashboardSummary> {
+  return requestJson<DashboardSummary>('/api/dashboard')
 }
 
 export async function listHomes(): Promise<Home[]> {

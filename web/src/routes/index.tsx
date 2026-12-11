@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../api/client'
 import { BalancesPanel } from '../components/BalancesPanel'
@@ -6,20 +6,25 @@ import { BillsPanel } from '../components/BillsPanel'
 import { CreateBillForm } from '../components/CreateBillForm'
 import { HomeSelector } from '../components/HomeSelector'
 import { MembersPanel } from '../components/MembersPanel'
-import type { Balance, Bill, Home, Member } from '../types'
+import { useAuth } from '../context/AuthContext'
+import type { Balance, Bill, DashboardSummary, Home, Member } from '../types'
+import { formatCents } from '../utils/format'
 
 export const Route = createFileRoute('/')({
   component: HomePage,
 })
 
 function HomePage() {
+  const { user, loading: authLoading } = useAuth()
+
+  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null)
   const [homes, setHomes] = useState<Home[]>([])
   const [selectedHomeId, setSelectedHomeId] = useState<string | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [bills, setBills] = useState<Bill[]>([])
   const [balances, setBalances] = useState<Balance[]>([])
 
-  const [initialLoading, setInitialLoading] = useState(true)
+  const [initialLoading, setInitialLoading] = useState(false)
   const [homeLoading, setHomeLoading] = useState(false)
   const [isSlow, setIsSlow] = useState(false)
   const [pageError, setPageError] = useState<string | null>(null)
@@ -49,20 +54,21 @@ function HomePage() {
     }
   }, [])
 
-  const loadHomes = useCallback(async () => {
+  const loadDashboardAndHomes = useCallback(async () => {
     setInitialLoading(true)
     setPageError(null)
     const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
 
     try {
-      const fetchedHomes = await api.listHomes()
+      const [summary, fetchedHomes] = await Promise.all([api.getDashboard(), api.listHomes()])
+      setDashboard(summary)
       setHomes(fetchedHomes)
-      const firstHome = fetchedHomes[0]
-      if (firstHome) {
-        setSelectedHomeId(firstHome.id)
-      }
+      setSelectedHomeId((prev) => {
+        if (prev && fetchedHomes.some((h) => h.id === prev)) return prev
+        return fetchedHomes[0]?.id ?? null
+      })
     } catch (err) {
-      setPageError(err instanceof Error ? err.message : 'Failed to load homes.')
+      setPageError(err instanceof Error ? err.message : 'Failed to load dashboard.')
     } finally {
       window.clearTimeout(slowTimer)
       setIsSlow(false)
@@ -71,24 +77,34 @@ function HomePage() {
   }, [])
 
   useEffect(() => {
-    void loadHomes()
-  }, [loadHomes])
+    if (!authLoading && user) {
+      void loadDashboardAndHomes()
+    } else if (!authLoading && !user) {
+      setDashboard(null)
+      setHomes([])
+      setSelectedHomeId(null)
+      setMembers([])
+      setBills([])
+      setBalances([])
+    }
+  }, [authLoading, user, loadDashboardAndHomes])
 
   useEffect(() => {
     setPaymentError(null)
-    if (selectedHomeId) {
+    if (user && selectedHomeId) {
       void loadHomeData(selectedHomeId)
     } else {
       setMembers([])
       setBills([])
       setBalances([])
     }
-  }, [selectedHomeId, loadHomeData])
+  }, [user, selectedHomeId, loadHomeData])
 
   async function handleCreateHome(name: string) {
     const created = await api.createHome(name)
     setHomes((prev) => [created, ...prev])
     setSelectedHomeId(created.id)
+    await loadDashboardAndHomes()
   }
 
   async function handleAddMember(name: string) {
@@ -128,7 +144,6 @@ function HomePage() {
       const updatedBalances = await api.getBalances(selectedHomeId)
       setBalances(updatedBalances)
     } catch (err) {
-      // Keep the share unpaid in UI state when payment fails.
       setPaymentError(err instanceof Error ? err.message : 'Payment failed. Share remains unpaid.')
     } finally {
       window.clearTimeout(slowTimer)
@@ -141,17 +156,34 @@ function HomePage() {
     }
   }
 
-  if (initialLoading) {
+  if (authLoading || initialLoading) {
     return (
       <main>
         <div className="card">
-          <p className="muted">Loading homes...</p>
-          {isSlow ? (
-            <p className="muted" style={{ marginTop: 8 }}>
-              Still waiting for the server to respond...
-            </p>
-          ) : null}
+          <p className="muted">Loading your workspace...</p>
         </div>
+      </main>
+    )
+  }
+
+  if (!user) {
+    return (
+      <main className="auth-container">
+        <section className="card auth-card" style={{ textAlign: 'center' }}>
+          <h2>Welcome to Bill Splitter</h2>
+          <p className="muted" style={{ marginBottom: 18 }}>
+            Sign in or create an account to manage shared homes, split household bills, and track
+            balances.
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+            <Link to="/login" className="nav-link nav-link-primary">
+              Log in
+            </Link>
+            <Link to="/register" className="nav-link">
+              Create account
+            </Link>
+          </div>
+        </section>
       </main>
     )
   }
@@ -165,7 +197,9 @@ function HomePage() {
             type="button"
             className="secondary"
             style={{ marginLeft: 10 }}
-            onClick={() => (selectedHomeId ? loadHomeData(selectedHomeId) : loadHomes())}
+            onClick={() =>
+              selectedHomeId ? loadHomeData(selectedHomeId) : loadDashboardAndHomes()
+            }
           >
             Retry
           </button>
@@ -176,6 +210,27 @@ function HomePage() {
         <div className="alert alert-info" role="status">
           The server is taking longer than usual to respond...
         </div>
+      ) : null}
+
+      {dashboard ? (
+        <section className="dashboard-stats" aria-label="Account summary">
+          <div className="card stat-card">
+            <span className="muted">Homes created</span>
+            <strong className="stat-value">{dashboard.createdHomes.length}</strong>
+          </div>
+          <div className="card stat-card">
+            <span className="muted">Homes joined</span>
+            <strong className="stat-value">{dashboard.memberHomes.length}</strong>
+          </div>
+          <div className="card stat-card">
+            <span className="muted">Pending invitations</span>
+            <strong className="stat-value">{dashboard.pendingInvitationsCount}</strong>
+          </div>
+          <div className="card stat-card">
+            <span className="muted">Net balance</span>
+            <strong className="stat-value">{formatCents(dashboard.netBalancePaise)}</strong>
+          </div>
+        </section>
       ) : null}
 
       <div className="grid-layout">
@@ -212,7 +267,10 @@ function HomePage() {
           ) : (
             <section className="card">
               <h2>Getting Started</h2>
-              <p className="muted">Create a home on the left to start adding members and bills.</p>
+              <p className="muted">
+                You haven&apos;t created or joined any homes yet. Create your first home on the left
+                to get started.
+              </p>
             </section>
           )}
         </div>

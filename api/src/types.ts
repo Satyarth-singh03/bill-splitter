@@ -1,6 +1,17 @@
+export type User = {
+  id: string
+  name: string
+  email: string
+}
+
 export type Home = {
   id: string
   name: string
+  createdByUserId?: string | null
+}
+
+export type AppVariables = {
+  user: User | null
 }
 
 export type Member = {
