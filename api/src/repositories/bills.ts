@@ -31,12 +31,23 @@ type ShareRow = {
   verified_by_name: string | null
 }
 
+export type CreateBillOptions = {
+  description?: string | null
+  category?: string
+  expenseDate?: string
+  paidByMemberId?: string | null
+  participantMemberIds?: string[]
+  splitMethod?: SplitMethod
+  customShares?: Array<{ memberId: string; amountCents: number }>
+}
+
 export async function createBill(
   db: D1Database,
   homeId: string,
   title: string,
   totalCents: number,
   user: User | null = null,
+  options: CreateBillOptions = {},
 ): Promise<Bill> {
   const home = await findHomeById(db, homeId)
   if (!home) {
@@ -49,38 +60,92 @@ export async function createBill(
     throw new AppError(422, 'Home must have at least one member before adding a bill')
   }
 
-  const calculatedShares = splitBillCents(
-    totalCents,
-    members.map((member) => member.id),
-  )
+  const memberById = new Map(members.map((m) => [m.id, m]))
+
+  let paidByMemberId: string | null = null
+  if (options.paidByMemberId !== undefined && options.paidByMemberId !== null) {
+    if (!memberById.has(options.paidByMemberId)) {
+      throw new AppError(422, 'Selected payer must belong to this home')
+    }
+    paidByMemberId = options.paidByMemberId
+  } else if (user) {
+    paidByMemberId = members.find((m) => m.userId === user.id)?.id ?? null
+  }
+
+  let participantIds: string[]
+  if (options.participantMemberIds !== undefined) {
+    if (options.participantMemberIds.length === 0) {
+      throw new AppError(422, 'Select at least one member to split the expense')
+    }
+    const requestedSet = new Set(options.participantMemberIds)
+    for (const id of requestedSet) {
+      if (!memberById.has(id)) {
+        throw new AppError(422, 'All split participants must belong to this home')
+      }
+    }
+    // Preserve canonical home member insertion order
+    participantIds = members.filter((m) => requestedSet.has(m.id)).map((m) => m.id)
+  } else {
+    participantIds = members.map((m) => m.id)
+  }
+
+  const splitMethod: SplitMethod = options.splitMethod ?? 'equal'
+  const calculatedShares = splitBillCents(totalCents, participantIds)
 
   const billId = crypto.randomUUID()
-  const creatorMember = user ? members.find((m) => m.userId === user.id) : undefined
-  const paidByMemberId = creatorMember?.id ?? null
-  const expenseDate = new Date().toISOString().slice(0, 10)
+  const nowIso = new Date().toISOString()
+  const expenseDate = options.expenseDate ?? nowIso.slice(0, 10)
+  const category = options.category ?? 'General'
+  const description = options.description ?? null
   const createdByUserId = user?.id ?? null
 
-  const shares: Share[] = calculatedShares.map((share) => ({
-    id: crypto.randomUUID(),
-    memberId: share.memberId,
-    amountCents: share.amountCents,
-    paidAt: null,
-  }))
+  const shares: Share[] = calculatedShares.map((share) => {
+    const shareId = crypto.randomUUID()
+    const isSelfPaidByPayer = paidByMemberId !== null && share.memberId === paidByMemberId
+    return {
+      id: shareId,
+      memberId: share.memberId,
+      amountCents: share.amountCents,
+      paidAt: isSelfPaidByPayer ? nowIso : null,
+    }
+  })
 
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
         `INSERT INTO bills (
-           id, home_id, title, total_cents, category, expense_date, split_method, paid_by_member_id, created_by_user_id
-         ) VALUES (?, ?, ?, ?, 'General', ?, 'equal', ?, ?)`,
+           id, home_id, title, total_cents, description, category, expense_date,
+           split_method, paid_by_member_id, created_by_user_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(billId, homeId, title, totalCents, expenseDate, paidByMemberId, createdByUserId),
+      .bind(
+        billId,
+        homeId,
+        title,
+        totalCents,
+        description,
+        category,
+        expenseDate,
+        splitMethod,
+        paidByMemberId,
+        createdByUserId,
+      ),
     ...shares.map((share) =>
       db
         .prepare(
-          'INSERT INTO bill_shares (id, bill_id, member_id, amount_cents) VALUES (?, ?, ?, ?)',
+          `INSERT INTO bill_shares (
+             id, bill_id, member_id, amount_cents, paid_at, idempotency_key, verified_by_user_id
+           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(share.id, billId, share.memberId, share.amountCents),
+        .bind(
+          share.id,
+          billId,
+          share.memberId,
+          share.amountCents,
+          share.paidAt,
+          share.paidAt ? `self-paid:${share.id}` : null,
+          share.paidAt ? createdByUserId : null,
+        ),
     ),
   ]
 
@@ -91,6 +156,12 @@ export async function createBill(
     homeId,
     title,
     totalCents,
+    description,
+    category,
+    expenseDate,
+    splitMethod,
+    paidByMemberId,
+    createdByUserId,
     shares,
   }
 }

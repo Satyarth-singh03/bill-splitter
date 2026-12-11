@@ -159,9 +159,17 @@ function HomePage() {
     )
   }
 
-  async function handleCreateBill(title: string, totalCents: number) {
+  async function handleCreateBill(input: {
+    title: string
+    totalCents: number
+    description?: string
+    category?: string
+    expenseDate?: string
+    paidByMemberId?: string
+    participantMemberIds?: string[]
+  }) {
     if (!selectedHomeId) return
-    await api.createBill(selectedHomeId, title, totalCents)
+    await api.createBill(selectedHomeId, input)
     await loadHomeData(selectedHomeId)
   }
 
@@ -312,7 +320,11 @@ function HomePage() {
                 onInviteMember={handleInviteMember}
                 onCancelInvitation={handleCancelInvitation}
               />
-              <CreateBillForm memberCount={members.length} onCreateBill={handleCreateBill} />
+              <CreateBillForm
+                members={members}
+                currentUserId={user.id}
+                onCreateBill={handleCreateBill}
+              />
             </>
           ) : null}
         </div>

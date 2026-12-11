@@ -63,3 +63,30 @@ export function validatePassword(value: unknown): string {
 
   return value
 }
+
+export function validateOptionalText(
+  value: unknown,
+  label: string,
+  maxLength = 500,
+): string | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') {
+    throw new AppError(400, `${label} must be a string`)
+  }
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return null
+  if (trimmed.length > maxLength) {
+    throw new AppError(400, `${label} must be ${maxLength} characters or fewer`)
+  }
+  return trimmed
+}
+
+export function validateOptionalDate(value: unknown): string {
+  if (value === undefined || value === null || value === '') {
+    return new Date().toISOString().slice(0, 10)
+  }
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new AppError(400, 'Expense date must be in YYYY-MM-DD format')
+  }
+  return value
+}

@@ -199,10 +199,21 @@ export async function listBills(homeId: string): Promise<Bill[]> {
   return data.bills
 }
 
-export function createBill(homeId: string, title: string, totalCents: number): Promise<Bill> {
+export function createBill(
+  homeId: string,
+  input: {
+    title: string
+    totalCents: number
+    description?: string
+    category?: string
+    expenseDate?: string
+    paidByMemberId?: string
+    participantMemberIds?: string[]
+  },
+): Promise<Bill> {
   return requestJson<Bill>(`/api/homes/${encodeURIComponent(homeId)}/bills`, {
     method: 'POST',
-    body: JSON.stringify({ title, totalCents }),
+    body: JSON.stringify(input),
   })
 }
 
