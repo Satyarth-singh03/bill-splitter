@@ -11,18 +11,38 @@ type MemberRow = {
   id: string
   home_id: string
   name: string
+  user_id: string | null
+  email: string | null
+  role: 'admin' | 'member'
 }
 
 export async function createHome(
   db: D1Database,
   name: string,
-  createdByUserId: string | null = null,
+  creator: User | null = null,
 ): Promise<Home> {
   const id = crypto.randomUUID()
-  await db
-    .prepare('INSERT INTO homes (id, name, created_by_user_id) VALUES (?, ?, ?)')
-    .bind(id, name, createdByUserId)
-    .run()
+
+  if (!creator) {
+    await db
+      .prepare('INSERT INTO homes (id, name, created_by_user_id) VALUES (?, ?, NULL)')
+      .bind(id, name)
+      .run()
+    return { id, name }
+  }
+
+  const memberId = crypto.randomUUID()
+  await db.batch([
+    db
+      .prepare('INSERT INTO homes (id, name, created_by_user_id) VALUES (?, ?, ?)')
+      .bind(id, name, creator.id),
+    db
+      .prepare(
+        'INSERT INTO members (id, home_id, name, position, user_id, role) VALUES (?, ?, ?, 0, ?, ?)',
+      )
+      .bind(memberId, id, creator.name, creator.id, 'admin'),
+  ])
+
   return { id, name }
 }
 
@@ -38,11 +58,45 @@ export async function listHomes(db: D1Database): Promise<Home[]> {
 export async function listHomesForUser(db: D1Database, userId: string): Promise<Home[]> {
   const result = await db
     .prepare(
-      'SELECT id, name FROM homes WHERE created_by_user_id = ? ORDER BY created_at DESC, id ASC',
+      `SELECT DISTINCT h.id, h.name, h.created_at
+       FROM homes h
+       LEFT JOIN members m ON m.home_id = h.id AND m.user_id = ?
+       WHERE h.created_by_user_id = ? OR m.user_id = ?
+       ORDER BY h.created_at DESC, h.id ASC`,
     )
-    .bind(userId)
+    .bind(userId, userId, userId)
     .all<{ id: string; name: string }>()
   return result.results.map((row) => ({ id: row.id, name: row.name }))
+}
+
+export async function listCreatedAndJoinedHomes(
+  db: D1Database,
+  userId: string,
+): Promise<{ createdHomes: Home[]; memberHomes: Home[] }> {
+  const result = await db
+    .prepare(
+      `SELECT DISTINCT h.id, h.name, h.created_by_user_id, h.created_at
+       FROM homes h
+       LEFT JOIN members m ON m.home_id = h.id AND m.user_id = ?
+       WHERE h.created_by_user_id = ? OR m.user_id = ?
+       ORDER BY h.created_at DESC, h.id ASC`,
+    )
+    .bind(userId, userId, userId)
+    .all<HomeRow>()
+
+  const createdHomes: Home[] = []
+  const memberHomes: Home[] = []
+
+  for (const row of result.results) {
+    const home = { id: row.id, name: row.name }
+    if (row.created_by_user_id === userId) {
+      createdHomes.push(home)
+    } else {
+      memberHomes.push(home)
+    }
+  }
+
+  return { createdHomes, memberHomes }
 }
 
 export async function findHomeById(
@@ -57,24 +111,62 @@ export async function findHomeById(
   return { id: row.id, name: row.name, createdByUserId: row.created_by_user_id }
 }
 
-export function assertHomeAccess(
+export async function assertHomeAccess(
+  db: D1Database,
   home: Home & { createdByUserId: string | null },
   user: User | null,
-): void {
+): Promise<void> {
   if (home.createdByUserId === null) {
     return
   }
   if (!user) {
     throw new AppError(401, 'Please log in to continue')
   }
-  if (home.createdByUserId !== user.id) {
+  if (home.createdByUserId === user.id) {
+    return
+  }
+
+  const membership = await db
+    .prepare('SELECT id FROM members WHERE home_id = ? AND user_id = ?')
+    .bind(home.id, user.id)
+    .first<{ id: string }>()
+
+  if (!membership) {
     throw new AppError(403, "You don't have permission to perform this action")
+  }
+}
+
+export async function assertHomeAdmin(
+  db: D1Database,
+  home: Home & { createdByUserId: string | null },
+  user: User | null,
+): Promise<void> {
+  if (!user) {
+    throw new AppError(401, 'Please log in to continue')
+  }
+  if (home.createdByUserId === user.id) {
+    return
+  }
+
+  const membership = await db
+    .prepare("SELECT id FROM members WHERE home_id = ? AND user_id = ? AND role = 'admin'")
+    .bind(home.id, user.id)
+    .first<{ id: string }>()
+
+  if (!membership) {
+    throw new AppError(403, 'Only the home administrator can perform this action')
   }
 }
 
 export async function listMembersByHome(db: D1Database, homeId: string): Promise<Member[]> {
   const result = await db
-    .prepare('SELECT id, home_id, name FROM members WHERE home_id = ? ORDER BY position ASC')
+    .prepare(
+      `SELECT m.id, m.home_id, m.name, m.user_id, u.email, m.role
+       FROM members m
+       LEFT JOIN users u ON u.id = m.user_id
+       WHERE m.home_id = ?
+       ORDER BY m.position ASC`,
+    )
     .bind(homeId)
     .all<MemberRow>()
 
@@ -82,6 +174,9 @@ export async function listMembersByHome(db: D1Database, homeId: string): Promise
     id: row.id,
     homeId: row.home_id,
     name: row.name,
+    userId: row.user_id,
+    email: row.email,
+    role: row.role,
   }))
 }
 
@@ -95,7 +190,7 @@ export async function addMember(
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
-  assertHomeAccess(home, user)
+  await assertHomeAccess(db, home, user)
 
   const id = crypto.randomUUID()
   const maxAttempts = 5

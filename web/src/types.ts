@@ -22,6 +22,32 @@ export type Member = {
   id: string
   homeId: string
   name: string
+  userId?: string | null
+  email?: string | null
+  role?: 'admin' | 'member'
+}
+
+export type HomeInvitation = {
+  id: string
+  homeId: string
+  homeName: string
+  inviterUserId: string
+  inviterName: string
+  inviteeUserId: string
+  inviteeName: string
+  inviteeEmail: string
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled'
+  createdAt: string
+  respondedAt: string | null
+}
+
+export type AppNotification = {
+  id: string
+  type: string
+  message: string
+  homeId: string | null
+  readAt: string | null
+  createdAt: string
 }
 
 export type HomeDetails = Home & {

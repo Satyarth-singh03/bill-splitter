@@ -29,7 +29,7 @@ export async function createBill(
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
-  assertHomeAccess(home, user)
+  await assertHomeAccess(db, home, user)
 
   const members = await listMembersByHome(db, homeId)
   if (members.length === 0) {
@@ -82,7 +82,7 @@ export async function listBillsByHome(
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
-  assertHomeAccess(home, user)
+  await assertHomeAccess(db, home, user)
 
   const billsResult = await db
     .prepare(

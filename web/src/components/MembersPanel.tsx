@@ -1,31 +1,45 @@
 import { type FormEvent, useState } from 'react'
-import type { Member } from '../types'
+import type { HomeInvitation, Member } from '../types'
 
 type MembersPanelProps = {
   members: Member[]
-  onAddMember: (name: string) => Promise<void>
+  isAdmin: boolean
+  invitations: HomeInvitation[]
+  onInviteMember: (email: string) => Promise<void>
+  onCancelInvitation: (invitationId: string) => Promise<void>
 }
 
-export function MembersPanel({ members, onAddMember }: MembersPanelProps) {
-  const [name, setName] = useState('')
+export function MembersPanel({
+  members,
+  isAdmin,
+  invitations,
+  onInviteMember,
+  onCancelInvitation,
+}: MembersPanelProps) {
+  const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+
+  const pendingInvitations = invitations.filter((inv) => inv.status === 'pending')
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const trimmed = name.trim()
+    const trimmed = email.trim()
     if (!trimmed) {
-      setError('Please enter a member name.')
+      setError('Please enter a registered user email.')
       return
     }
 
     setSubmitting(true)
     setError(null)
+    setSuccess(null)
     try {
-      await onAddMember(trimmed)
-      setName('')
+      await onInviteMember(trimmed)
+      setEmail('')
+      setSuccess(`Invitation sent to ${trimmed}.`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add member.')
+      setError(err instanceof Error ? err.message : 'Failed to send invitation.')
     } finally {
       setSubmitting(false)
     }
@@ -37,7 +51,7 @@ export function MembersPanel({ members, onAddMember }: MembersPanelProps) {
 
       {members.length === 0 ? (
         <p className="muted" style={{ marginBottom: 12 }}>
-          Add members in the order they should receive any remainder cents.
+          Invite registered users to collaborate in this home.
         </p>
       ) : (
         <ol className="member-list" style={{ marginBottom: 12 }}>
@@ -45,34 +59,75 @@ export function MembersPanel({ members, onAddMember }: MembersPanelProps) {
             <li key={member.id} className="member-item">
               <span>
                 {index + 1}. {member.name}
+                {member.email ? <span className="muted"> ({member.email})</span> : null}
               </span>
+              {member.role === 'admin' ? (
+                <span className="badge badge-paid">Admin</span>
+              ) : (
+                <span className="badge badge-unpaid">Member</span>
+              )}
             </li>
           ))}
         </ol>
       )}
 
-      {error ? (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      ) : null}
+      {isAdmin ? (
+        <>
+          {error ? (
+            <div className="alert alert-error" role="alert">
+              {error}
+            </div>
+          ) : null}
+          {success ? (
+            <div className="alert alert-info" role="status">
+              {success}
+            </div>
+          ) : null}
 
-      <form onSubmit={handleSubmit} className="inline-form">
-        <div className="field">
-          <label htmlFor="new-member-name">Add member</label>
-          <input
-            id="new-member-name"
-            type="text"
-            placeholder="e.g. Asha"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            disabled={submitting}
-          />
-        </div>
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Adding...' : 'Add'}
-        </button>
-      </form>
+          <form onSubmit={handleSubmit} className="inline-form">
+            <div className="field">
+              <label htmlFor="invite-member-email">Invite by email</label>
+              <input
+                id="invite-member-email"
+                type="email"
+                placeholder="roommate@example.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={submitting}
+              />
+            </div>
+            <button type="submit" disabled={submitting}>
+              {submitting ? 'Sending...' : 'Invite'}
+            </button>
+          </form>
+
+          {pendingInvitations.length > 0 ? (
+            <div style={{ marginTop: 12 }}>
+              <p className="muted" style={{ fontWeight: 600, marginBottom: 6 }}>
+                Pending invitations
+              </p>
+              <ul className="member-list">
+                {pendingInvitations.map((inv) => (
+                  <li key={inv.id} className="member-item">
+                    <span>
+                      {inv.inviteeName} ({inv.inviteeEmail})
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => void onCancelInvitation(inv.id)}
+                    >
+                      Cancel
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="muted">Only the home administrator can invite new members.</p>
+      )}
     </section>
   )
 }

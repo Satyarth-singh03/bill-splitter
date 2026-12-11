@@ -24,7 +24,7 @@ homesRoutes.post('/api/homes', async (c) => {
   const user = c.get('user')
   const body = await parseJsonBody(c)
   const name = validateNonEmptyName(body.name, 'Home name')
-  const home = await createHome(c.env.DB, name, user?.id ?? null)
+  const home = await createHome(c.env.DB, name, user)
   return c.json(home, 201)
 })
 
@@ -35,7 +35,7 @@ homesRoutes.get('/api/homes/:homeId', async (c) => {
   if (!home) {
     throw new AppError(404, 'Home not found')
   }
-  assertHomeAccess(home, user)
+  await assertHomeAccess(c.env.DB, home, user)
   const members = await listMembersByHome(c.env.DB, homeId)
   return c.json({ id: home.id, name: home.name, members }, 200)
 })

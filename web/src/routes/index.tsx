@@ -5,9 +5,18 @@ import { BalancesPanel } from '../components/BalancesPanel'
 import { BillsPanel } from '../components/BillsPanel'
 import { CreateBillForm } from '../components/CreateBillForm'
 import { HomeSelector } from '../components/HomeSelector'
+import { InvitationsPanel } from '../components/InvitationsPanel'
 import { MembersPanel } from '../components/MembersPanel'
 import { useAuth } from '../context/AuthContext'
-import type { Balance, Bill, DashboardSummary, Home, Member } from '../types'
+import type {
+  AppNotification,
+  Balance,
+  Bill,
+  DashboardSummary,
+  Home,
+  HomeInvitation,
+  Member,
+} from '../types'
 import { formatCents } from '../utils/format'
 
 export const Route = createFileRoute('/')({
@@ -19,8 +28,11 @@ function HomePage() {
 
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null)
   const [homes, setHomes] = useState<Home[]>([])
+  const [myInvitations, setMyInvitations] = useState<HomeInvitation[]>([])
+  const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [selectedHomeId, setSelectedHomeId] = useState<string | null>(null)
   const [members, setMembers] = useState<Member[]>([])
+  const [homeInvitations, setHomeInvitations] = useState<HomeInvitation[]>([])
   const [bills, setBills] = useState<Bill[]>([])
   const [balances, setBalances] = useState<Balance[]>([])
 
@@ -37,12 +49,14 @@ function HomePage() {
     const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
 
     try {
-      const [details, homeBills, homeBalances] = await Promise.all([
+      const [details, invitationsForHome, homeBills, homeBalances] = await Promise.all([
         api.getHomeDetails(homeId),
+        api.listHomeInvitations(homeId),
         api.listBills(homeId),
         api.getBalances(homeId),
       ])
       setMembers(details.members)
+      setHomeInvitations(invitationsForHome)
       setBills(homeBills)
       setBalances(homeBalances)
     } catch (err) {
@@ -60,9 +74,16 @@ function HomePage() {
     const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
 
     try {
-      const [summary, fetchedHomes] = await Promise.all([api.getDashboard(), api.listHomes()])
+      const [summary, fetchedHomes, invites, notifs] = await Promise.all([
+        api.getDashboard(),
+        api.listHomes(),
+        api.listMyInvitations(),
+        api.listNotifications(),
+      ])
       setDashboard(summary)
       setHomes(fetchedHomes)
+      setMyInvitations(invites)
+      setNotifications(notifs)
       setSelectedHomeId((prev) => {
         if (prev && fetchedHomes.some((h) => h.id === prev)) return prev
         return fetchedHomes[0]?.id ?? null
@@ -82,8 +103,11 @@ function HomePage() {
     } else if (!authLoading && !user) {
       setDashboard(null)
       setHomes([])
+      setMyInvitations([])
+      setNotifications([])
       setSelectedHomeId(null)
       setMembers([])
+      setHomeInvitations([])
       setBills([])
       setBalances([])
     }
@@ -95,6 +119,7 @@ function HomePage() {
       void loadHomeData(selectedHomeId)
     } else {
       setMembers([])
+      setHomeInvitations([])
       setBills([])
       setBalances([])
     }
@@ -107,10 +132,31 @@ function HomePage() {
     await loadDashboardAndHomes()
   }
 
-  async function handleAddMember(name: string) {
+  async function handleInviteMember(email: string) {
     if (!selectedHomeId) return
-    await api.addMember(selectedHomeId, name)
+    await api.sendInvitation(selectedHomeId, email)
     await loadHomeData(selectedHomeId)
+  }
+
+  async function handleCancelInvitation(invitationId: string) {
+    if (!selectedHomeId) return
+    await api.cancelInvitation(selectedHomeId, invitationId)
+    await loadHomeData(selectedHomeId)
+  }
+
+  async function handleRespondInvitation(invitationId: string, action: 'accept' | 'reject') {
+    const updated = await api.respondToInvitation(invitationId, action)
+    await loadDashboardAndHomes()
+    if (action === 'accept') {
+      setSelectedHomeId(updated.homeId)
+    }
+  }
+
+  async function handleMarkNotificationRead(notificationId: string) {
+    await api.markNotificationRead(notificationId)
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, readAt: new Date().toISOString() } : n)),
+    )
   }
 
   async function handleCreateBill(title: string, totalCents: number) {
@@ -188,6 +234,10 @@ function HomePage() {
     )
   }
 
+  const isSelectedHomeAdmin =
+    members.some((m) => m.userId === user.id && m.role === 'admin') ||
+    (dashboard?.createdHomes.some((h) => h.id === selectedHomeId) ?? false)
+
   return (
     <main>
       {pageError ? (
@@ -233,6 +283,13 @@ function HomePage() {
         </section>
       ) : null}
 
+      <InvitationsPanel
+        invitations={myInvitations}
+        notifications={notifications}
+        onRespond={handleRespondInvitation}
+        onMarkRead={handleMarkNotificationRead}
+      />
+
       <div className="grid-layout">
         <div className="stack">
           <HomeSelector
@@ -244,7 +301,13 @@ function HomePage() {
 
           {selectedHomeId ? (
             <>
-              <MembersPanel members={members} onAddMember={handleAddMember} />
+              <MembersPanel
+                members={members}
+                isAdmin={isSelectedHomeAdmin}
+                invitations={homeInvitations}
+                onInviteMember={handleInviteMember}
+                onCancelInvitation={handleCancelInvitation}
+              />
               <CreateBillForm memberCount={members.length} onCreateBill={handleCreateBill} />
             </>
           ) : null}
@@ -269,7 +332,7 @@ function HomePage() {
               <h2>Getting Started</h2>
               <p className="muted">
                 You haven&apos;t created or joined any homes yet. Create your first home on the left
-                to get started.
+                or accept an invitation above.
               </p>
             </section>
           )}

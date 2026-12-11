@@ -5,6 +5,7 @@ import { authRoutes } from './routes/auth'
 import { balancesRoutes } from './routes/balances'
 import { billsRoutes } from './routes/bills'
 import { homesRoutes } from './routes/homes'
+import { invitationsRoutes } from './routes/invitations'
 import { paymentsRoutes } from './routes/payments'
 import type { AppVariables } from './types'
 
@@ -18,6 +19,7 @@ app.use('/api/*', optionalAuth)
 app.get('/api/health', (c) => c.json({ status: 'ok' }))
 app.route('/', authRoutes)
 app.route('/', homesRoutes)
+app.route('/', invitationsRoutes)
 app.route('/', billsRoutes)
 app.route('/', paymentsRoutes)
 app.route('/', balancesRoutes)

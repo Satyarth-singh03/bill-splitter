@@ -1,9 +1,11 @@
 import type {
+  AppNotification,
   Balance,
   Bill,
   DashboardSummary,
   Home,
   HomeDetails,
+  HomeInvitation,
   Member,
   Share,
   User,
@@ -109,6 +111,62 @@ export async function getMe(): Promise<User> {
 
 export function getDashboard(): Promise<DashboardSummary> {
   return requestJson<DashboardSummary>('/api/dashboard')
+}
+
+export async function listMyInvitations(): Promise<HomeInvitation[]> {
+  const data = await requestJson<{ invitations: HomeInvitation[] }>('/api/invitations')
+  return data.invitations
+}
+
+export async function listHomeInvitations(homeId: string): Promise<HomeInvitation[]> {
+  const data = await requestJson<{ invitations: HomeInvitation[] }>(
+    `/api/homes/${encodeURIComponent(homeId)}/invitations`,
+  )
+  return data.invitations
+}
+
+export async function sendInvitation(homeId: string, email: string): Promise<HomeInvitation> {
+  const data = await requestJson<{ invitation: HomeInvitation }>(
+    `/api/homes/${encodeURIComponent(homeId)}/invitations`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    },
+  )
+  return data.invitation
+}
+
+export async function respondToInvitation(
+  invitationId: string,
+  action: 'accept' | 'reject',
+): Promise<HomeInvitation> {
+  const data = await requestJson<{ invitation: HomeInvitation }>(
+    `/api/invitations/${encodeURIComponent(invitationId)}/respond`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    },
+  )
+  return data.invitation
+}
+
+export async function cancelInvitation(homeId: string, invitationId: string): Promise<void> {
+  await requestJson<{ ok: boolean }>(
+    `/api/homes/${encodeURIComponent(homeId)}/invitations/${encodeURIComponent(invitationId)}/cancel`,
+    { method: 'POST' },
+  )
+}
+
+export async function listNotifications(): Promise<AppNotification[]> {
+  const data = await requestJson<{ notifications: AppNotification[] }>('/api/notifications')
+  return data.notifications
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  await requestJson<{ ok: boolean }>(
+    `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: 'POST' },
+  )
 }
 
 export async function listHomes(): Promise<Home[]> {
