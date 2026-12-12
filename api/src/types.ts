@@ -8,6 +8,8 @@ export type Home = {
   id: string
   name: string
   createdByUserId?: string | null
+  memberCount?: number
+  role?: 'admin' | 'member'
 }
 
 export type AppVariables = {
@@ -34,6 +36,7 @@ export type HomeInvitation = {
   inviteeUserId: string
   inviteeName: string
   inviteeEmail: string
+  message: string | null
   status: InvitationStatus
   createdAt: string
   respondedAt: string | null

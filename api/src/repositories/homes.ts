@@ -84,20 +84,31 @@ export async function listCreatedAndJoinedHomes(
 ): Promise<{ createdHomes: Home[]; memberHomes: Home[] }> {
   const result = await db
     .prepare(
-      `SELECT DISTINCT h.id, h.name, h.created_by_user_id, h.created_at
+      `SELECT
+         h.id,
+         h.name,
+         h.created_by_user_id,
+         h.created_at,
+         (SELECT COUNT(*) FROM members m_all WHERE m_all.home_id = h.id) AS member_count,
+         COALESCE(m.role, CASE WHEN h.created_by_user_id = ? THEN 'admin' ELSE 'member' END) AS user_role
        FROM homes h
        LEFT JOIN members m ON m.home_id = h.id AND m.user_id = ?
        WHERE h.created_by_user_id = ? OR m.user_id = ?
        ORDER BY h.created_at DESC, h.id ASC`,
     )
-    .bind(userId, userId, userId)
-    .all<HomeRow>()
+    .bind(userId, userId, userId, userId)
+    .all<HomeRow & { member_count: number; user_role: 'admin' | 'member' }>()
 
   const createdHomes: Home[] = []
   const memberHomes: Home[] = []
 
   for (const row of result.results) {
-    const home = { id: row.id, name: row.name }
+    const home: Home = {
+      id: row.id,
+      name: row.name,
+      memberCount: Number(row.member_count),
+      role: row.user_role,
+    }
     if (row.created_by_user_id === userId) {
       createdHomes.push(home)
     } else {

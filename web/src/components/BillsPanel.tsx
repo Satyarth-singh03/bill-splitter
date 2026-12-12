@@ -87,7 +87,7 @@ export function BillsPanel({
 
   return (
     <section className="card" aria-labelledby="bills-heading">
-      <h2 id="bills-heading">Expense History ({bills.length})</h2>
+      <h2 id="bills-heading">Expenses ({bills.length})</h2>
 
       {paymentError ? (
         <div className="alert alert-error" role="alert">

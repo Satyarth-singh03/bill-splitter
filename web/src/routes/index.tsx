@@ -1,165 +1,115 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useState } from 'react'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import * as api from '../api/client'
-import { ActivityLogPanel } from '../components/ActivityLogPanel'
-import { BalancesPanel } from '../components/BalancesPanel'
-import { BillsPanel } from '../components/BillsPanel'
-import { CreateBillForm } from '../components/CreateBillForm'
-import { HomeSelector } from '../components/HomeSelector'
+import { AuthShell } from '../components/AuthShell'
 import { InvitationsPanel } from '../components/InvitationsPanel'
-import { MembersPanel } from '../components/MembersPanel'
 import { useAuth } from '../context/AuthContext'
-import type {
-  ActivityLog,
-  AppNotification,
-  Bill,
-  DashboardSummary,
-  Home,
-  HomeInvitation,
-  Member,
-  MemberNetBalance,
-  SettlementSuggestion,
-} from '../types'
+import type { AppNotification, DashboardSummary, HomeInvitation } from '../types'
 import { formatCents } from '../utils/format'
 
 export const Route = createFileRoute('/')({
-  component: HomePage,
+  component: DashboardPage,
 })
 
-function HomePage() {
-  const { user, loading: authLoading } = useAuth()
+function DashboardPage() {
+  const { user, loading: authLoading, login } = useAuth()
+  const navigate = useNavigate()
 
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null)
-  const [homes, setHomes] = useState<Home[]>([])
   const [myInvitations, setMyInvitations] = useState<HomeInvitation[]>([])
   const [notifications, setNotifications] = useState<AppNotification[]>([])
-  const [selectedHomeId, setSelectedHomeId] = useState<string | null>(null)
-  const [members, setMembers] = useState<Member[]>([])
-  const [homeInvitations, setHomeInvitations] = useState<HomeInvitation[]>([])
-  const [bills, setBills] = useState<Bill[]>([])
-  const [netBalances, setNetBalances] = useState<MemberNetBalance[]>([])
-  const [settlements, setSettlements] = useState<SettlementSuggestion[]>([])
-  const [activity, setActivity] = useState<ActivityLog[]>([])
-
-  const [initialLoading, setInitialLoading] = useState(false)
-  const [homeLoading, setHomeLoading] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [isSlow, setIsSlow] = useState(false)
   const [pageError, setPageError] = useState<string | null>(null)
-  const [paymentError, setPaymentError] = useState<string | null>(null)
-  const [payingShareIds, setPayingShareIds] = useState<Set<string>>(() => new Set())
 
-  const loadHomeData = useCallback(async (homeId: string) => {
-    setHomeLoading(true)
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [newHomeName, setNewHomeName] = useState('')
+  const [creatingHome, setCreatingHome] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+
+  // Quick login state when unauthenticated at "/"
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginSubmitting, setLoginSubmitting] = useState(false)
+  const [loginError, setLoginError] = useState<string | null>(null)
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true)
     setPageError(null)
     const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
 
     try {
-      const [details, invitationsForHome, homeBills, settlementSummary, homeActivity] =
-        await Promise.all([
-          api.getHomeDetails(homeId),
-          api.listHomeInvitations(homeId),
-          api.listBills(homeId),
-          api.getHomeSettlements(homeId),
-          api.listHomeActivity(homeId),
-        ])
-      setMembers(details.members)
-      setHomeInvitations(invitationsForHome)
-      setBills(homeBills)
-      setNetBalances(settlementSummary.netBalances)
-      setSettlements(settlementSummary.settlements)
-      setActivity(homeActivity)
-    } catch (err) {
-      setPageError(err instanceof Error ? err.message : 'Failed to load home details.')
-    } finally {
-      window.clearTimeout(slowTimer)
-      setIsSlow(false)
-      setHomeLoading(false)
-    }
-  }, [])
-
-  const loadDashboardAndHomes = useCallback(async () => {
-    setInitialLoading(true)
-    setPageError(null)
-    const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
-
-    try {
-      const [summary, fetchedHomes, invites, notifs] = await Promise.all([
+      const [summary, invites, notifs] = await Promise.all([
         api.getDashboard(),
-        api.listHomes(),
         api.listMyInvitations(),
         api.listNotifications(),
       ])
       setDashboard(summary)
-      setHomes(fetchedHomes)
       setMyInvitations(invites)
       setNotifications(notifs)
-      setSelectedHomeId((prev) => {
-        if (prev && fetchedHomes.some((h) => h.id === prev)) return prev
-        return fetchedHomes[0]?.id ?? null
-      })
     } catch (err) {
       setPageError(err instanceof Error ? err.message : 'Failed to load dashboard.')
     } finally {
       window.clearTimeout(slowTimer)
       setIsSlow(false)
-      setInitialLoading(false)
+      setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     if (!authLoading && user) {
-      void loadDashboardAndHomes()
+      void loadDashboard()
     } else if (!authLoading && !user) {
       setDashboard(null)
-      setHomes([])
       setMyInvitations([])
       setNotifications([])
-      setSelectedHomeId(null)
-      setMembers([])
-      setHomeInvitations([])
-      setBills([])
-      setNetBalances([])
-      setSettlements([])
     }
-  }, [authLoading, user, loadDashboardAndHomes])
+  }, [authLoading, user, loadDashboard])
 
-  useEffect(() => {
-    setPaymentError(null)
-    if (user && selectedHomeId) {
-      void loadHomeData(selectedHomeId)
-    } else {
-      setMembers([])
-      setHomeInvitations([])
-      setBills([])
-      setNetBalances([])
-      setSettlements([])
+  async function handleQuickLogin(event: FormEvent) {
+    event.preventDefault()
+    if (!loginEmail.trim() || !loginPassword) {
+      setLoginError('Please enter your email and password.')
+      return
     }
-  }, [user, selectedHomeId, loadHomeData])
-
-  async function handleCreateHome(name: string) {
-    const created = await api.createHome(name)
-    setHomes((prev) => [created, ...prev])
-    setSelectedHomeId(created.id)
-    await loadDashboardAndHomes()
+    setLoginSubmitting(true)
+    setLoginError(null)
+    try {
+      await login(loginEmail.trim(), loginPassword)
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Unable to log in.')
+    } finally {
+      setLoginSubmitting(false)
+    }
   }
 
-  async function handleInviteMember(email: string) {
-    if (!selectedHomeId) return
-    await api.sendInvitation(selectedHomeId, email)
-    await loadHomeData(selectedHomeId)
-  }
+  async function handleCreateHome(event: FormEvent) {
+    event.preventDefault()
+    const trimmed = newHomeName.trim()
+    if (!trimmed) {
+      setCreateError('Please enter a name for your home.')
+      return
+    }
 
-  async function handleCancelInvitation(invitationId: string) {
-    if (!selectedHomeId) return
-    await api.cancelInvitation(selectedHomeId, invitationId)
-    await loadHomeData(selectedHomeId)
+    setCreatingHome(true)
+    setCreateError(null)
+    try {
+      const created = await api.createHome(trimmed)
+      setNewHomeName('')
+      setShowCreateForm(false)
+      await navigate({ to: '/homes/$homeId', params: { homeId: created.id } })
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Failed to create home.')
+    } finally {
+      setCreatingHome(false)
+    }
   }
 
   async function handleRespondInvitation(invitationId: string, action: 'accept' | 'reject') {
     const updated = await api.respondToInvitation(invitationId, action)
-    await loadDashboardAndHomes()
+    await loadDashboard()
     if (action === 'accept') {
-      setSelectedHomeId(updated.homeId)
+      await navigate({ to: '/homes/$homeId', params: { homeId: updated.homeId } })
     }
   }
 
@@ -170,80 +120,11 @@ function HomePage() {
     )
   }
 
-  async function handleCreateBill(input: {
-    title: string
-    totalCents: number
-    description?: string
-    category?: string
-    expenseDate?: string
-    paidByMemberId?: string
-    participantMemberIds?: string[]
-    splitMethod?: 'equal' | 'custom'
-    customShares?: Array<{ memberId: string; amountCents: number }>
-  }) {
-    if (!selectedHomeId) return
-    await api.createBill(selectedHomeId, input)
-    await Promise.all([loadHomeData(selectedHomeId), loadDashboardAndHomes()])
-  }
-
-  async function handleUpdateBill(
-    billId: string,
-    input: { title: string; description?: string; category?: string; expenseDate?: string },
-  ) {
-    if (!selectedHomeId) return
-    await api.updateBill(selectedHomeId, billId, input)
-    await loadHomeData(selectedHomeId)
-  }
-
-  async function handlePayShare(billId: string, shareId: string) {
-    if (!selectedHomeId || payingShareIds.has(shareId)) return
-
-    setPaymentError(null)
-    setPayingShareIds((prev) => new Set(prev).add(shareId))
-    const slowTimer = window.setTimeout(() => setIsSlow(true), 1500)
-
-    try {
-      const idempotencyKey = crypto.randomUUID()
-      const updatedShare = await api.payShare(billId, shareId, idempotencyKey)
-
-      setBills((prev) =>
-        prev.map((bill) =>
-          bill.id !== billId
-            ? bill
-            : {
-                ...bill,
-                shares: bill.shares.map((share) => (share.id === shareId ? updatedShare : share)),
-              },
-        ),
-      )
-
-      const [settlementSummary, updatedActivity, summary] = await Promise.all([
-        api.getHomeSettlements(selectedHomeId),
-        api.listHomeActivity(selectedHomeId),
-        api.getDashboard(),
-      ])
-      setNetBalances(settlementSummary.netBalances)
-      setSettlements(settlementSummary.settlements)
-      setActivity(updatedActivity)
-      setDashboard(summary)
-    } catch (err) {
-      setPaymentError(err instanceof Error ? err.message : 'Payment failed. Share remains unpaid.')
-    } finally {
-      window.clearTimeout(slowTimer)
-      setIsSlow(false)
-      setPayingShareIds((prev) => {
-        const next = new Set(prev)
-        next.delete(shareId)
-        return next
-      })
-    }
-  }
-
-  if (authLoading || initialLoading) {
+  if (authLoading) {
     return (
-      <main>
+      <main className="app-shell">
         <div className="card">
-          <p className="muted">Loading your workspace...</p>
+          <p className="muted">Loading Splitter...</p>
         </div>
       </main>
     )
@@ -251,33 +132,49 @@ function HomePage() {
 
   if (!user) {
     return (
-      <main className="auth-container">
-        <section className="card auth-card" style={{ textAlign: 'center' }}>
-          <h2>Welcome to Bill Splitter</h2>
-          <p className="muted" style={{ marginBottom: 18 }}>
-            Sign in or create an account to manage shared homes, split household bills, and track
-            balances.
-          </p>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-            <Link to="/login" className="nav-link nav-link-primary">
-              Log in
-            </Link>
-            <Link to="/register" className="nav-link">
-              Create account
-            </Link>
+      <AuthShell mode="login">
+        {loginError ? (
+          <div className="alert alert-error" role="alert">
+            {loginError}
           </div>
-        </section>
-      </main>
+        ) : null}
+
+        <form onSubmit={handleQuickLogin}>
+          <div className="field">
+            <label htmlFor="landing-email">Email address</label>
+            <input
+              id="landing-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={loginEmail}
+              onChange={(event) => setLoginEmail(event.target.value)}
+              disabled={loginSubmitting}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="landing-password">Password</label>
+            <input
+              id="landing-password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              value={loginPassword}
+              onChange={(event) => setLoginPassword(event.target.value)}
+              disabled={loginSubmitting}
+            />
+          </div>
+
+          <button type="submit" style={{ width: '100%', marginTop: 8 }} disabled={loginSubmitting}>
+            {loginSubmitting ? 'Logging in...' : 'Log in to Splitter'}
+          </button>
+        </form>
+      </AuthShell>
     )
   }
 
-  const isSelectedHomeAdmin =
-    members.some((m) => m.userId === user.id && m.role === 'admin') ||
-    (dashboard?.createdHomes.some((h) => h.id === selectedHomeId) ?? false)
-
-  const selectedHome = homes.find((h) => h.id === selectedHomeId) ?? null
-  const totalHomeExpensesCents = bills.reduce((sum, bill) => sum + bill.totalCents, 0)
-  const pendingHomeInvitesCount = homeInvitations.filter((inv) => inv.status === 'pending').length
+  const allHomes = dashboard ? [...dashboard.createdHomes, ...dashboard.memberHomes] : []
 
   return (
     <main>
@@ -288,9 +185,7 @@ function HomePage() {
             type="button"
             className="secondary"
             style={{ marginLeft: 10 }}
-            onClick={() =>
-              selectedHomeId ? loadHomeData(selectedHomeId) : loadDashboardAndHomes()
-            }
+            onClick={() => void loadDashboard()}
           >
             Retry
           </button>
@@ -303,26 +198,119 @@ function HomePage() {
         </div>
       ) : null}
 
+      <section className="dashboard-hero">
+        <div>
+          <h2 className="welcome-heading">Welcome back, {user.name}!</h2>
+          <p className="muted">
+            Select a shared home below or create a new one to manage expenses.
+          </p>
+        </div>
+
+        <button type="button" onClick={() => setShowCreateForm((prev) => !prev)}>
+          {showCreateForm ? 'Close' : '+ Create new home'}
+        </button>
+      </section>
+
       {dashboard ? (
-        <section className="dashboard-stats" aria-label="Account summary">
-          <div className="card stat-card">
+        <section className="compact-stats" aria-label="Home summary">
+          <div className="card compact-stat-card">
             <span className="muted">Homes created</span>
             <strong className="stat-value">{dashboard.createdHomes.length}</strong>
           </div>
-          <div className="card stat-card">
+          <div className="card compact-stat-card">
             <span className="muted">Homes joined</span>
             <strong className="stat-value">{dashboard.memberHomes.length}</strong>
           </div>
-          <div className="card stat-card">
-            <span className="muted">Pending invitations</span>
-            <strong className="stat-value">{dashboard.pendingInvitationsCount}</strong>
-          </div>
-          <div className="card stat-card">
-            <span className="muted">Net balance</span>
+          <div className="card compact-stat-card">
+            <span className="muted">Overall net balance</span>
             <strong className="stat-value">{formatCents(dashboard.netBalancePaise)}</strong>
           </div>
         </section>
       ) : null}
+
+      {showCreateForm ? (
+        <section
+          className="card"
+          style={{ marginBottom: 24 }}
+          aria-labelledby="create-home-heading"
+        >
+          <h2 id="create-home-heading">Create a new home</h2>
+          {createError ? (
+            <div className="alert alert-error" role="alert">
+              {createError}
+            </div>
+          ) : null}
+          <form onSubmit={handleCreateHome} className="inline-form">
+            <div className="field">
+              <label htmlFor="create-home-name">Home name</label>
+              <input
+                id="create-home-name"
+                type="text"
+                placeholder="e.g. Flat 302 or Hostel Room 12"
+                value={newHomeName}
+                onChange={(event) => setNewHomeName(event.target.value)}
+                disabled={creatingHome}
+              />
+            </div>
+            <button type="submit" disabled={creatingHome}>
+              {creatingHome ? 'Creating...' : 'Create home'}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="your-homes-heading">
+        <h2 id="your-homes-heading" style={{ margin: '0 0 14px', fontSize: '1.15rem' }}>
+          Your Homes ({allHomes.length})
+        </h2>
+
+        {loading && !dashboard ? (
+          <div className="card">
+            <p className="muted">Loading your homes...</p>
+          </div>
+        ) : allHomes.length === 0 ? (
+          <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+            <h3 style={{ margin: '0 0 8px' }}>No homes yet</h3>
+            <p className="muted" style={{ marginBottom: 16 }}>
+              Create your first shared home or accept an invitation below to get started.
+            </p>
+            <button type="button" onClick={() => setShowCreateForm(true)}>
+              Create your first home
+            </button>
+          </div>
+        ) : (
+          <div className="homes-grid">
+            {allHomes.map((home) => {
+              const memberCount = home.memberCount ?? 1
+              return (
+                <article key={home.id} className="card home-card">
+                  <div className="home-card-top">
+                    <div>
+                      <h3 className="home-card-title">{home.name}</h3>
+                      <p className="muted">
+                        {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                      </p>
+                    </div>
+                    <span
+                      className={`badge ${home.role === 'admin' ? 'badge-paid' : 'badge-unpaid'}`}
+                    >
+                      {home.role === 'admin' ? 'Admin' : 'Member'}
+                    </span>
+                  </div>
+
+                  <Link
+                    to="/homes/$homeId"
+                    params={{ homeId: home.id }}
+                    className="nav-link nav-link-primary home-card-action"
+                  >
+                    Open home &rarr;
+                  </Link>
+                </article>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       <InvitationsPanel
         invitations={myInvitations}
@@ -330,85 +318,6 @@ function HomePage() {
         onRespond={handleRespondInvitation}
         onMarkRead={handleMarkNotificationRead}
       />
-
-      <div className="grid-layout">
-        <div className="stack">
-          <HomeSelector
-            homes={homes}
-            selectedHomeId={selectedHomeId}
-            onSelectHome={setSelectedHomeId}
-            onCreateHome={handleCreateHome}
-          />
-
-          {selectedHomeId ? (
-            <>
-              <MembersPanel
-                members={members}
-                isAdmin={isSelectedHomeAdmin}
-                invitations={homeInvitations}
-                onInviteMember={handleInviteMember}
-                onCancelInvitation={handleCancelInvitation}
-              />
-              <CreateBillForm
-                members={members}
-                currentUserId={user.id}
-                onCreateBill={handleCreateBill}
-              />
-            </>
-          ) : null}
-        </div>
-
-        <div className="stack">
-          {selectedHomeId ? (
-            <>
-              {selectedHome ? (
-                <section className="card" aria-label="Shared home summary">
-                  <div className="bill-header" style={{ marginBottom: 0 }}>
-                    <div>
-                      <h2 style={{ margin: 0 }}>{selectedHome.name}</h2>
-                      <p className="muted">
-                        {members.length} {members.length === 1 ? 'member' : 'members'} ·{' '}
-                        {pendingHomeInvitesCount} pending{' '}
-                        {pendingHomeInvitesCount === 1 ? 'invitation' : 'invitations'}
-                      </p>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span className="muted">Total expenses</span>
-                      <div className="bill-total">{formatCents(totalHomeExpensesCents)}</div>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-              <BalancesPanel
-                netBalances={netBalances}
-                settlements={settlements}
-                loading={homeLoading}
-              />
-              <BillsPanel
-                bills={bills}
-                members={members}
-                currentUserId={user.id}
-                isAdmin={isSelectedHomeAdmin}
-                loading={homeLoading}
-                payingShareIds={payingShareIds}
-                paymentError={paymentError}
-                onDismissPaymentError={() => setPaymentError(null)}
-                onPayShare={handlePayShare}
-                onUpdateBill={handleUpdateBill}
-              />
-              <ActivityLogPanel activity={activity} loading={homeLoading} />
-            </>
-          ) : (
-            <section className="card">
-              <h2>Getting Started</h2>
-              <p className="muted">
-                You haven&apos;t created or joined any homes yet. Create your first home on the left
-                or accept an invitation above.
-              </p>
-            </section>
-          )}
-        </div>
-      </div>
     </main>
   )
 }

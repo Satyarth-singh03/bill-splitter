@@ -8,13 +8,13 @@ type ActivityLogPanelProps = {
 
 export function ActivityLogPanel({ activity, loading }: ActivityLogPanelProps) {
   return (
-    <section className="card" aria-labelledby="activity-heading">
-      <h2 id="activity-heading">Activity Log</h2>
+    <section className="card" aria-labelledby="history-heading">
+      <h2 id="history-heading">History</h2>
 
       {loading ? (
-        <p className="muted">Loading activity...</p>
+        <p className="muted">Loading history...</p>
       ) : activity.length === 0 ? (
-        <p className="muted">No household activity recorded yet.</p>
+        <p className="muted">No activity recorded for this home yet.</p>
       ) : (
         <ul className="member-list">
           {activity.map((entry) => (
@@ -24,7 +24,7 @@ export function ActivityLogPanel({ activity, loading }: ActivityLogPanelProps) {
               style={{ alignItems: 'flex-start', gap: 12 }}
             >
               <span>{entry.summary}</span>
-              <span className="muted" style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
+              <span className="muted" style={{ whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
                 {formatPaidTimestamp(entry.createdAt)}
               </span>
             </li>

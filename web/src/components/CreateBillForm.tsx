@@ -166,7 +166,7 @@ export function CreateBillForm({ members, currentUserId, onCreateBill }: CreateB
             <input
               id="bill-description"
               type="text"
-              placeholder="Weekly vegetables & milk"
+              placeholder="Optional note about this expense"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               disabled={submitting}

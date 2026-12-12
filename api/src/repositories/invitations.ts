@@ -12,6 +12,7 @@ type InvitationRow = {
   invitee_user_id: string
   invitee_name: string
   invitee_email: string
+  message: string | null
   status: InvitationStatus
   created_at: string
   responded_at: string | null
@@ -36,6 +37,7 @@ function toInvitation(row: InvitationRow): HomeInvitation {
     inviteeUserId: row.invitee_user_id,
     inviteeName: row.invitee_name,
     inviteeEmail: row.invitee_email,
+    message: row.message,
     status: row.status,
     createdAt: row.created_at,
     respondedAt: row.responded_at,
@@ -47,6 +49,7 @@ export async function createHomeInvitation(
   homeId: string,
   adminUser: User,
   inviteeEmail: string,
+  message: string | null = null,
 ): Promise<HomeInvitation> {
   const home = await findHomeById(db, homeId)
   if (!home) {
@@ -94,10 +97,10 @@ export async function createHomeInvitation(
   await db.batch([
     db
       .prepare(
-        `INSERT INTO home_invitations (id, home_id, inviter_user_id, invitee_user_id, status, created_at)
-         VALUES (?, ?, ?, ?, 'pending', ?)`,
+        `INSERT INTO home_invitations (id, home_id, inviter_user_id, invitee_user_id, message, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
       )
-      .bind(invitationId, homeId, adminUser.id, invitee.id, nowIso),
+      .bind(invitationId, homeId, adminUser.id, invitee.id, message, nowIso),
     db
       .prepare(
         `INSERT INTO notifications (id, user_id, type, message, home_id, created_at)
@@ -112,6 +115,14 @@ export async function createHomeInvitation(
       ),
   ])
 
+  await recordActivity(db, {
+    homeId,
+    actorUserId: adminUser.id,
+    actorName: adminUser.name,
+    action: 'invitation_sent',
+    summary: `${adminUser.name} sent an invitation to ${invitee.name}.`,
+  })
+
   return {
     id: invitationId,
     homeId,
@@ -121,6 +132,7 @@ export async function createHomeInvitation(
     inviteeUserId: invitee.id,
     inviteeName: invitee.name,
     inviteeEmail: invitee.email,
+    message,
     status: 'pending',
     createdAt: nowIso,
     respondedAt: null,
@@ -144,7 +156,7 @@ export async function listInvitationsForHome(
          i.id, i.home_id, h.name AS home_name,
          i.inviter_user_id, inviter.name AS inviter_name,
          i.invitee_user_id, invitee.name AS invitee_name, invitee.email AS invitee_email,
-         i.status, i.created_at, i.responded_at
+         i.message, i.status, i.created_at, i.responded_at
        FROM home_invitations i
        INNER JOIN homes h ON h.id = i.home_id
        INNER JOIN users inviter ON inviter.id = i.inviter_user_id
@@ -168,7 +180,7 @@ export async function listInvitationsForUser(
          i.id, i.home_id, h.name AS home_name,
          i.inviter_user_id, inviter.name AS inviter_name,
          i.invitee_user_id, invitee.name AS invitee_name, invitee.email AS invitee_email,
-         i.status, i.created_at, i.responded_at
+         i.message, i.status, i.created_at, i.responded_at
        FROM home_invitations i
        INNER JOIN homes h ON h.id = i.home_id
        INNER JOIN users inviter ON inviter.id = i.inviter_user_id
@@ -207,7 +219,7 @@ export async function respondToInvitation(
          i.id, i.home_id, h.name AS home_name,
          i.inviter_user_id, inviter.name AS inviter_name,
          i.invitee_user_id, invitee.name AS invitee_name, invitee.email AS invitee_email,
-         i.status, i.created_at, i.responded_at
+         i.message, i.status, i.created_at, i.responded_at
        FROM home_invitations i
        INNER JOIN homes h ON h.id = i.home_id
        INNER JOIN users inviter ON inviter.id = i.inviter_user_id

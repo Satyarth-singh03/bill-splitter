@@ -20,10 +20,6 @@ export function InvitationsPanel({
   const pendingInvites = invitations.filter((inv) => inv.status === 'pending')
   const unreadNotifications = notifications.filter((n) => n.readAt === null)
 
-  if (pendingInvites.length === 0 && unreadNotifications.length === 0) {
-    return null
-  }
-
   async function handleAction(invitationId: string, action: 'accept' | 'reject') {
     setBusyId(invitationId)
     setError(null)
@@ -37,57 +33,73 @@ export function InvitationsPanel({
   }
 
   return (
-    <section className="card" style={{ marginBottom: 20 }} aria-labelledby="inbox-heading">
-      <h2 id="inbox-heading">Invitations &amp; Notifications</h2>
+    <div className="stack" style={{ marginTop: 28 }}>
+      <section className="card" aria-labelledby="invitations-heading">
+        <h2 id="invitations-heading">Pending Invitations ({pendingInvites.length})</h2>
 
-      {error ? (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      ) : null}
+        {error ? (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        ) : null}
 
-      {pendingInvites.length > 0 ? (
-        <div className="stack" style={{ marginBottom: unreadNotifications.length > 0 ? 14 : 0 }}>
-          {pendingInvites.map((invite) => (
-            <div key={invite.id} className="share-row" style={{ borderTop: 'none', paddingTop: 0 }}>
-              <div>
-                <strong>{invite.homeName}</strong>
-                <p className="muted">Invited by {invite.inviterName}</p>
+        {pendingInvites.length === 0 ? (
+          <p className="muted">You have no pending home invitations right now.</p>
+        ) : (
+          <div className="stack">
+            {pendingInvites.map((invite) => (
+              <div key={invite.id} className="invite-card">
+                <div>
+                  <strong style={{ fontSize: '1.02rem' }}>{invite.homeName}</strong>
+                  <p className="muted">Invited by {invite.inviterName}</p>
+                  {invite.message ? (
+                    <p style={{ margin: '6px 0 0', fontSize: '0.92rem' }}>
+                      &ldquo;{invite.message}&rdquo;
+                    </p>
+                  ) : null}
+                </div>
+                <div className="share-actions">
+                  <button
+                    type="button"
+                    disabled={busyId === invite.id}
+                    onClick={() => void handleAction(invite.id, 'accept')}
+                  >
+                    {busyId === invite.id ? 'Working...' : 'Accept invitation'}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busyId === invite.id}
+                    onClick={() => void handleAction(invite.id, 'reject')}
+                  >
+                    Reject invitation
+                  </button>
+                </div>
               </div>
-              <div className="share-actions">
-                <button
-                  type="button"
-                  disabled={busyId === invite.id}
-                  onClick={() => void handleAction(invite.id, 'accept')}
-                >
-                  {busyId === invite.id ? 'Working...' : 'Accept'}
-                </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {unreadNotifications.length > 0 ? (
+        <section className="card" aria-labelledby="notifications-heading">
+          <h2 id="notifications-heading">Recent Notifications ({unreadNotifications.length})</h2>
+          <ul className="member-list">
+            {unreadNotifications.map((notif) => (
+              <li key={notif.id} className="member-item">
+                <span>{notif.message}</span>
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busyId === invite.id}
-                  onClick={() => void handleAction(invite.id, 'reject')}
+                  onClick={() => void onMarkRead(notif.id)}
                 >
-                  Reject
+                  Mark read
                 </button>
-              </div>
-            </div>
-          ))}
-        </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
-
-      {unreadNotifications.length > 0 ? (
-        <ul className="member-list">
-          {unreadNotifications.map((notif) => (
-            <li key={notif.id} className="member-item">
-              <span>{notif.message}</span>
-              <button type="button" className="secondary" onClick={() => void onMarkRead(notif.id)}>
-                Mark read
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
+    </div>
   )
 }

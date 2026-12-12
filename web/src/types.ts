@@ -16,6 +16,8 @@ export type DashboardSummary = {
 export type Home = {
   id: string
   name: string
+  memberCount?: number
+  role?: 'admin' | 'member'
 }
 
 export type Member = {
@@ -36,6 +38,7 @@ export type HomeInvitation = {
   inviteeUserId: string
   inviteeName: string
   inviteeEmail: string
+  message: string | null
   status: 'pending' | 'accepted' | 'rejected' | 'cancelled'
   createdAt: string
   respondedAt: string | null

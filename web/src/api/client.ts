@@ -128,12 +128,16 @@ export async function listHomeInvitations(homeId: string): Promise<HomeInvitatio
   return data.invitations
 }
 
-export async function sendInvitation(homeId: string, email: string): Promise<HomeInvitation> {
+export async function sendInvitation(
+  homeId: string,
+  email: string,
+  message?: string,
+): Promise<HomeInvitation> {
   const data = await requestJson<{ invitation: HomeInvitation }>(
     `/api/homes/${encodeURIComponent(homeId)}/invitations`,
     {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, message: message?.trim() || undefined }),
     },
   )
   return data.invitation

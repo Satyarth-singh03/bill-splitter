@@ -11,7 +11,7 @@ import {
   respondToInvitation,
 } from '../repositories/invitations'
 import type { AppVariables } from '../types'
-import { validateEmail } from '../validation'
+import { validateEmail, validateOptionalText } from '../validation'
 
 export const invitationsRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>()
 
@@ -27,7 +27,8 @@ invitationsRoutes.post('/api/homes/:homeId/invitations', async (c) => {
   const homeId = c.req.param('homeId')
   const body = await parseJsonBody(c)
   const email = validateEmail(body.email)
-  const invitation = await createHomeInvitation(c.env.DB, homeId, user, email)
+  const message = validateOptionalText(body.message, 'Invitation message', 250)
+  const invitation = await createHomeInvitation(c.env.DB, homeId, user, email, message)
   return c.json({ invitation }, 201)
 })
 

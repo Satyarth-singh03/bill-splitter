@@ -1,5 +1,6 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useState } from 'react'
+import { AuthShell } from '../components/AuthShell'
 import { useAuth } from '../context/AuthContext'
 
 export const Route = createFileRoute('/login')({
@@ -41,60 +42,44 @@ function LoginPage() {
   }
 
   return (
-    <main className="auth-container">
-      <section className="card auth-card" aria-labelledby="login-heading">
-        <div className="auth-brand">
-          <img src="/logo.svg" alt="Bill Splitter logo" className="brand-logo" />
-          <h2 id="login-heading" style={{ margin: 0 }}>
-            Log in to Bill Splitter
-          </h2>
+    <AuthShell mode="login">
+      {error ? (
+        <div className="alert alert-error" role="alert">
+          {error}
         </div>
-        <p className="muted" style={{ marginBottom: 16 }}>
-          Access your shared homes, expenses, and balances.
-        </p>
+      ) : null}
 
-        {error ? (
-          <div className="alert alert-error" role="alert">
-            {error}
-          </div>
-        ) : null}
+      <form onSubmit={handleSubmit}>
+        <div className="field">
+          <label htmlFor="login-email">Email address</label>
+          <input
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={submitting}
+          />
+        </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="field">
-            <label htmlFor="login-email">Email</label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              disabled={submitting}
-            />
-          </div>
+        <div className="field">
+          <label htmlFor="login-password">Password</label>
+          <input
+            id="login-password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={submitting}
+          />
+        </div>
 
-          <div className="field">
-            <label htmlFor="login-password">Password</label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={submitting}
-            />
-          </div>
-
-          <button type="submit" style={{ width: '100%', marginTop: 6 }} disabled={submitting}>
-            {submitting ? 'Logging in...' : 'Log in'}
-          </button>
-        </form>
-
-        <p className="muted" style={{ marginTop: 14, textAlign: 'center' }}>
-          Don&apos;t have an account? <Link to="/register">Create one</Link>
-        </p>
-      </section>
-    </main>
+        <button type="submit" style={{ width: '100%', marginTop: 8 }} disabled={submitting}>
+          {submitting ? 'Logging in...' : 'Log in to Splitter'}
+        </button>
+      </form>
+    </AuthShell>
   )
 }
