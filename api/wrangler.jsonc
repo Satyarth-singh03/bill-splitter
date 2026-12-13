@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "bill-splitter",
-      "database_id": "local-only",
+      "database_id": "a05e5435-f0fd-4e7c-bad9-b0a38f0eee1c",
       "migrations_dir": "migrations"
     }
   ]
