@@ -23,12 +23,12 @@ function AppLayout() {
     <div className="app-shell">
       <header className="app-header">
         <div className="brand-row">
-          <Link to="/" className="brand-link" aria-label="Splitter Dashboard">
-            <img src="/logo.svg" alt="Splitter logo" className="brand-logo" />
+          <Link to="/" className="brand-link" aria-label="Bill Splitter Dashboard">
+            <img src="/logo.svg" alt="Bill Splitter logo" className="brand-logo" />
           </Link>
           <div>
             <Link to="/" className="brand-link">
-              <h1>Splitter</h1>
+              <h1>Bill Splitter</h1>
             </Link>
             <p className="app-subtitle">Shared household expenses, made simple.</p>
           </div>

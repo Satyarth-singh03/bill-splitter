@@ -77,7 +77,7 @@ function LoginPage() {
         </div>
 
         <button type="submit" style={{ width: '100%', marginTop: 8 }} disabled={submitting}>
-          {submitting ? 'Logging in...' : 'Log in to Splitter'}
+          {submitting ? 'Logging in...' : 'Log in to Bill Splitter'}
         </button>
       </form>
     </AuthShell>

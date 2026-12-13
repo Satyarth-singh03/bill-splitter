@@ -124,7 +124,7 @@ function DashboardPage() {
     return (
       <main className="app-shell">
         <div className="card">
-          <p className="muted">Loading Splitter...</p>
+          <p className="muted">Loading Bill Splitter...</p>
         </div>
       </main>
     )
@@ -167,7 +167,7 @@ function DashboardPage() {
           </div>
 
           <button type="submit" style={{ width: '100%', marginTop: 8 }} disabled={loginSubmitting}>
-            {loginSubmitting ? 'Logging in...' : 'Log in to Splitter'}
+            {loginSubmitting ? 'Logging in...' : 'Log in to Bill Splitter'}
           </button>
         </form>
       </AuthShell>

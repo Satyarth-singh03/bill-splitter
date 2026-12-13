@@ -12,8 +12,8 @@ export function AuthShell({ mode, children }: AuthShellProps) {
     <div className="auth-page">
       <div className="auth-topbar">
         <div className="brand-row">
-          <img src="/logo.svg" alt="Splitter logo" className="brand-logo" />
-          <span className="auth-brand-name">Splitter</span>
+          <img src="/logo.svg" alt="Bill Splitter logo" className="brand-logo" />
+          <span className="auth-brand-name">Bill Splitter</span>
         </div>
         <ThemeToggle />
       </div>
@@ -21,7 +21,7 @@ export function AuthShell({ mode, children }: AuthShellProps) {
       <div className="auth-content">
         <div className="auth-card-wrapper">
           <div className="auth-intro">
-            <h1>Welcome to Splitter</h1>
+            <h1>Welcome to Bill Splitter</h1>
             <p>Share household expenses, keep track of bills, and stay organized together.</p>
           </div>
 
